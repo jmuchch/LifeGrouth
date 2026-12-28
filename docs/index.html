@@ -577,6 +577,9 @@ SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \\
   <div class="subhead">桌面应用 · 实机截图</div>
   <div class="shots" id="shots-app"></div>
 
+  <div class="subhead">手机应用 · 实机截图（Android）</div>
+  <div class="shots" id="shots-mobile"></div>
+
   <div class="subhead">界面原型 · 桌面端</div>
   <div class="shots" id="shots-design-d"></div>
 
@@ -637,6 +640,12 @@ SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \\
       ['app/20-app-reader-tts.png','桌面应用 · 离线朗读','逐句高亮 + 底部播放条（ZipVoice 仿 Mat-020 音色）'],
       ['app/21-app-settings.png','桌面应用 · 设置','外观 / 阅读 / 语言与显示 / 朗读 / 数据 / 关于']
     ],
+    'shots-mobile': [
+      ['mobile/01-mobile-home.jpg','手机应用 · 书库首页','继续阅读 · 已读进度 · 研读图表 · 书卷书架'],
+      ['mobile/02-mobile-search.jpg','手机应用 · 全文搜索','简繁互通 · 上下文高亮 · 命中计数'],
+      ['mobile/03-mobile-books.jpg','手机应用 · 书卷书架','旧约 36 卷 · 新约 27 卷，双列卡片'],
+      ['mobile/04-mobile-settings.jpg','手机应用 · 设置','纸白 / 米黄 / 夜间三套主题 · 字号 · 简繁']
+    ],
     'shots-design-d': [
       ['design/01-desktop-library.png','书库首页','继续阅读 · 研读图表 · 旧约 / 新约'],
       ['design/02-desktop-reader.png','阅读页','内嵌纲目 · 进度条 · 右栏本篇纲目'],
@@ -668,7 +677,7 @@ SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \\
     groups[gid].forEach(function(item){
       var src = BASE + item[0];
       var idx = all.length; all.push({src:src, cap:item[1]});
-      var portrait = gid === 'shots-design-m' ? ' portrait' : '';
+      var portrait = (gid === 'shots-design-m' || gid === 'shots-mobile') ? ' portrait' : '';
       html += '<button class="card shot'+portrait+'" data-i="'+idx+'" title="点击放大">' +
         '<div class="ph"><img loading="lazy" src="'+src+'" alt="'+esc(item[1])+'"></div>' +
         '<div class="cap">'+esc(item[1])+(item[2] ? '<small>'+esc(item[2])+'</small>' : '')+'</div></button>';

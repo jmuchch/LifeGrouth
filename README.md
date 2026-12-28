@@ -10,6 +10,19 @@
 - 目标平台：Linux（已跑通）、Windows、Android
 - 项目文档（HTML）：[`docs/index.html`](docs/index.html)（可直接用浏览器打开，或在 GitHub 仓库设置 GitHub Pages 指向 `/docs` 目录）
 
+## 界面预览
+
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/mobile/01-mobile-home.jpg" width="200" alt="书库首页"><br><b>书库首页</b><br><sub>继续阅读 · 研读图表 · 书卷书架</sub></td>
+<td align="center"><img src="docs/screenshots/mobile/02-mobile-search.jpg" width="200" alt="全文搜索"><br><b>全文搜索</b><br><sub>简繁互通 · 上下文高亮</sub></td>
+<td align="center"><img src="docs/screenshots/mobile/03-mobile-books.jpg" width="200" alt="书卷书架"><br><b>书卷书架</b><br><sub>旧约 36 卷 · 新约 27 卷</sub></td>
+<td align="center"><img src="docs/screenshots/mobile/04-mobile-settings.jpg" width="200" alt="设置"><br><b>设置</b><br><sub>纸白 / 米黄 / 夜间主题 · 字号 · 简繁</sub></td>
+</tr>
+</table>
+
+> 以上为 Android 真机（vivo X60）实拍截图；更多桌面端与原型截图见 [`docs/index.html`](docs/index.html) 的「界面预览」。
+
 ## 目录
 
 ```
@@ -30,6 +43,7 @@
 │   ├── index.html           项目文档（HTML：意义 · 功能 · 体验设计 · 朗读 · 内容来源 · 架构 · 构建 · 截图）
 │   ├── screenshots/design/  界面原型截图（桌面 + 移动）
 │   ├── screenshots/app/     桌面应用实机截图
+│   ├── screenshots/mobile/  Android 真机截图（README 界面预览）
 │   └── tts-samples/         朗读听感对照样例（MP3）
 ├── release/                 构建产物
 │   └── LifeGrouth_0.1.0_amd64.deb
