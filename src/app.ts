@@ -301,6 +301,14 @@ function applyVars(): void {
   app.style.setProperty('--reader-fs', state.fontSize + 'px');
   app.style.setProperty('--font-read', state.font === 'sans' ? 'var(--font-ui)' : 'var(--font-serif)');
   app.style.setProperty('--reader-lh', state.lineHeight);
+  syncSystemBars();
+}
+// Android：同步系统状态栏 / 导航栏图标明暗（深色界面用浅色图标）
+function syncSystemBars(): void {
+  try {
+    const dark = state.theme === 'dark' || !!state.lightbox;
+    (window as any).LifeGrouthInsets?.setDarkIcons?.(dark);
+  } catch (e) { /* 非 Android */ }
 }
 
 /* ---------------- 外壳 ---------------- */
@@ -373,7 +381,9 @@ function renderTabbar(active: string): string {
    ========================================================================== */
 function currentProgress(): any {
   if (state.progress) return state.progress;
-  return { bi: 1, ch: 2, pct: 0.35, sec: 3 };
+  const b = D.books[0];
+  const c = b && b.chapters ? b.chapters[0] : null;
+  return { bi: b ? b.index : 1, ch: c ? c.chapter : 1, pct: 0, sec: 0 };
 }
 function renderLibrary(): string {
   const p = currentProgress();
@@ -901,6 +911,7 @@ function renderOverlay(): void {
   else if (state.modelModal) { overlay.innerHTML = modalHtml(); }
   else if (state.sheet) { overlay.innerHTML = sheetHtml(); }
   else overlay.innerHTML = '';
+  syncSystemBars();
 }
 let lbDrag: any = null;
 function lbUpdate(): void {

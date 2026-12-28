@@ -73,7 +73,7 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 
 ### Android 构建（Linux 命令行，无需 Android Studio）
 
-需要：JDK 17、Android SDK（platform-tools、platforms;android-36、build-tools;36.0.0）、NDK 28.2、Rust 的 Android 目标。
+需要：JDK 17、Android SDK（platform-tools、platforms;android-37、build-tools;36.0.0）、NDK 28.2、Rust 的 Android 目标。
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
@@ -82,15 +82,23 @@ export NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358
 export PATH=$HOME/.cargo/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH
 rustup target add aarch64-linux-android
 
-npx tauri android init                        # 只需一次，生成 src-tauri/gen/android
+# src-tauri/gen/android 是 Tauri 生成并已纳入版本库的 Android 工程（含边到边安全区处理），无需再次 init
 # sherpa-onnx 的 Android 原生库会自动下载；若网络失败可预置归档：
 #   https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2
-SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives npx tauri android build --debug --apk --target aarch64
-# 产物：src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk
-adb install -r src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk
+CARGO_BUILD_JOBS=3 SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \
+  npx tauri android build --apk --target aarch64   # 加 --debug 构建调试版
+# 产物（通用未签名包）：src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+$ANDROID_HOME/build-tools/36.0.0/apksigner sign \
+  --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey \
+  --out release/LifeGrouth-0.1.0-arm64-release.apk \
+  src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+adb install -r release/LifeGrouth-0.1.0-arm64-release.apk
 ```
 
-Android 版把内容库直接编进原生库，首次启动写入应用数据目录；正式发布 APK 需按 Tauri 文档配置自己的签名 keystore。
+- Android 版把内容库直接编进原生库，首次启动写入应用数据目录。
+- `MainActivity.kt` 负责边到边适配：Android 15+ 强制内容延伸到状态栏 / 系统导航栏下方，WebView 的 `env(safe-area-inset-*)` 为 0；这里把系统栏、刘海、输入法高度换算成 CSS px 传给前端（`--sat / --sab / --sal / --sar`），并随主题切换状态栏 / 导航栏图标明暗。**重新运行 `tauri android init` 会覆盖此文件，需从 git 恢复。**
+- 发布 APK 目前用本机 `~/.android/debug.keystore` 签名（方便覆盖安装调试版）；正式分发建议配置自己的 release keystore 并妥善备份。
+- 构建机内存不足时限制并行度（如 `CARGO_BUILD_JOBS=3`），否则 release 的 thin-LTO 并行编译可能触发 OOM。
 
 ### 构建常见问题
 
@@ -106,7 +114,10 @@ Android 版把内容库直接编进原生库，首次启动写入应用数据目
 
 ## 成品
 
-Linux 安装包：`release/LifeGrouth_0.1.0_amd64.deb`（41.9MB，内含内容库与参考音色）。该文件不提交进 git，发布时作为 **GitHub Release** 的附件上传。
+- Linux 安装包：`release/LifeGrouth_0.1.0_amd64.deb`（约 42MB，内含内容库与参考音色）
+- Android 安装包：`release/LifeGrouth-0.1.0-arm64-release.apk`（约 154MB，arm64-v8a，Android 7.0+）
+
+`release/` 目录不提交进 git，发布时作为 **GitHub Release** 的附件上传。
 
 ## 说明
 
