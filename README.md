@@ -1,0 +1,94 @@
+# 生命长进 · LifeGrouth
+
+> 愿更多人认识真理，更深刻地理解圣经，并在每日的阅读与聆听中得着生命的供应，在属灵上不断长进。
+
+**LifeGrouth（生命长进）** 是一个离线阅读 + 离线语音朗读的桌面/移动应用，让阅读成为一件安静而专注的事。书架上收录《生命读经》——一部逐卷逐篇打开整本圣经的经典著作。
+技术栈：**Tauri 2 + Rust（rusqlite / sherpa-onnx）+ TypeScript + Vite（无前端框架）**。
+
+- 书架内容：《生命读经》新旧约 63 卷 · 1,984 篇 · 简体 / 繁体全文 · 47,546 条纲目 · 17 张研读图表（一切内容和资源均来自网络公开资料，经整理后使用）
+- 功能：书库 / 阅读（内嵌纲目、读经、诗歌、内嵌图表）/ 全文搜索（简繁互通）/ 书签 / 阅读进度 / 图表灯箱 / 主题与字号 / **离线朗读**（ZipVoice 克隆参考音色）
+- 目标平台：Linux（已跑通）、Windows、Android
+- 项目文档（HTML）：[`docs/index.html`](docs/index.html)（可直接用浏览器打开，或在 GitHub 仓库设置 GitHub Pages 指向 `/docs` 目录）
+
+## 目录
+
+```
+├── src/                     前端（TypeScript + Vite）
+│   ├── main.ts              入口
+│   ├── app.ts               应用主逻辑（路由、页面渲染、朗读播放器）
+│   ├── api.ts               数据/朗读接口：Tauri invoke；浏览器预览回退到 dev-data
+│   └── styles.css           视觉样式（设计变量）
+├── public/
+│   └── charts/              17 张研读图表
+├── src-tauri/               Rust 后端（Tauri 2）
+│   ├── src/db.rs            内容库查询（书卷、篇章、搜索）
+│   ├── src/tts.rs           朗读：ZipVoice 合成、模型下载/删除
+│   ├── resources/           内容库 lifestudy.db + 参考音色 voices/mat020-ref-clip.*
+│   ├── icons/               应用图标
+│   └── tauri.conf.json      应用配置（产品名 LifeGrouth，标识 org.lifegrouth.app）
+├── docs/
+│   ├── index.html           项目文档（HTML：意义 · 功能 · 体验设计 · 朗读 · 内容来源 · 架构 · 构建 · 截图）
+│   ├── screenshots/design/  界面原型截图（桌面 + 移动）
+│   ├── screenshots/app/     桌面应用实机截图
+│   └── tts-samples/         朗读听感对照样例（MP3）
+├── release/                 构建产物
+│   └── LifeGrouth_0.1.0_amd64.deb
+├── index.html / vite.config.ts / tsconfig.json / package.json
+└── README.md / .gitignore
+```
+
+> 内容库 `src-tauri/resources/lifestudy.db` 与图表 `public/charts/` 随仓库提供，克隆后即可直接构建。
+> 以下文件不纳入版本库（见 `.gitignore`）：`node_modules/`、`dist/`、`src-tauri/target/`、`src-tauri/gen/`、`dev-data/`、`release/`。
+> 其中 `dev-data/` 仅供纯浏览器预览 `npm run dev` 使用（本地保留即可，缺失时 Tauri 开发与打包不受影响）；`release/` 中的安装包通过 GitHub Releases 发布。
+
+## 开发
+
+```bash
+# 1. 安装依赖
+npm install
+
+# 2a. 浏览器预览（不需要 Tauri / 显示环境；需要本地 dev-data/ 目录，仓库未收录）
+npm run dev            # http://127.0.0.1:1420；无 dev-data 时请直接用 2b
+
+# 2b. 桌面应用（Linux 需先安装 Tauri 系统依赖）
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 src-tauri/target/release/bundle/deb/）
+```
+
+首次运行桌面版时，会把 `src-tauri/resources/lifestudy.db`（约 81MB）复制到应用数据目录
+（Linux：`~/.local/share/org.lifegrouth.app/`）。
+
+### 朗读模型
+
+语音模型不随安装包分发。首次点击阅读页的「朗读」按钮时，应用会提示下载
+**ZipVoice 中文语音模型（约 163MB）** 到 `~/.local/share/org.lifegrouth.app/models/zipvoice/`。
+开发时可用环境变量跳过下载：
+
+- `LIFEGROUTH_TTS_MODEL_DIR` 指向已解压的模型目录（含 `encoder.int8.onnx`、`decoder.int8.onnx`、`tokens.txt`、`lexicon.txt`、`vocos_24khz.onnx`）
+- 模型来源：
+  - https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2
+  - https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx
+- `LIFEGROUTH_DB` 可指定内容数据库路径。
+
+### 构建常见问题
+
+- **Rust 版本**：依赖树中 `cargo-platform` 等新版本要求较新的 rustc；本仓库 `Cargo.lock` 已固定到兼容版本（rustc 1.93 可构建）。
+- **sherpa-onnx 静态库下载失败（TLS/网络）**：`sherpa-onnx-sys` 的 build.rs 会用内置 TLS 下载静态库，在代理/受限网络下可能失败。可手动下载后用环境变量指定，构建时不再联网：
+  ```bash
+  mkdir -p /tmp/sherpa_archives
+  curl -L -o /tmp/sherpa_archives/sherpa-onnx-v2.0.4-linux-x64-static-lib.tar.bz2 \
+    https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-static-lib.tar.bz2
+  SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives npx tauri build --bundles deb
+  ```
+- **首次运行复制数据库**：桌面版首次启动会把 `resources/lifestudy.db` 复制到应用数据目录（约 81MB），耗时约 1 秒。
+
+## 成品
+
+Linux 安装包：`release/LifeGrouth_0.1.0_amd64.deb`（41.9MB，内含内容库与参考音色）。该文件不提交进 git，发布时作为 **GitHub Release** 的附件上传。
+
+## 说明
+
+- 正文、图表等内容皆来自网络公开资料；本应用仅供个人学习，不上架公开分发。
+- 朗读音色参考一段网络公开的朗读音频（《生命读经》马太福音第二十篇），通过 ZipVoice 零样本克隆实现；8.2 秒参考片段与文本内置在 `src-tauri/resources/voices/`。
+- 一切内容和资源（正文、纲目、图表、朗读参考音频）均来自网络公开资料，经整理后用于离线阅读；详见 `docs/index.html` 的「内容与资源」一节。
+- 已知取舍：搜索为 `instr()` 子串匹配（全库 11 万段落约几十毫秒级），后续可换 FTS5；书签/进度/设置存于 WebView localStorage；Android 打包与锁屏播放控制待后续阶段。

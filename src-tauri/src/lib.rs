@@ -1,0 +1,83 @@
+mod db;
+mod tts;
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager, State};
+
+pub struct DbState {
+    pub db: Mutex<rusqlite::Connection>,
+}
+
+fn resolve_db(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Ok(p) = std::env::var("LIFEGROUTH_DB") {
+        if !p.is_empty() {
+            return Ok(PathBuf::from(p));
+        }
+    }
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("无法确定应用数据目录: {e}"))?;
+    std::fs::create_dir_all(&data_dir).ok();
+    let dst = data_dir.join("lifestudy.db");
+    if dst.exists() {
+        return Ok(dst);
+    }
+    // 1) 安装包资源目录  2) 开发时编译期资源目录
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(res) = app.path().resource_dir() {
+        candidates.push(res.join("resources").join("lifestudy.db"));
+        candidates.push(res.join("lifestudy.db"));
+    }
+    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("lifestudy.db"));
+    for src in candidates {
+        if src.exists() {
+            std::fs::copy(&src, &dst).map_err(|e| format!("复制内容数据库失败: {e}"))?;
+            return Ok(dst);
+        }
+    }
+    Err("找不到内容数据库 lifestudy.db".into())
+}
+
+#[tauri::command]
+fn get_library(state: State<'_, DbState>, lang: String) -> Result<db::Library, String> {
+    let conn = state.db.lock().map_err(|_| "数据库锁失败".to_string())?;
+    db::get_library(&conn, &lang)
+}
+
+#[tauri::command]
+fn get_chapter(state: State<'_, DbState>, lang: String, bi: i32, ch: i32) -> Result<db::Chapter, String> {
+    let conn = state.db.lock().map_err(|_| "数据库锁失败".to_string())?;
+    db::get_chapter(&conn, &lang, bi, ch)
+}
+
+#[tauri::command]
+fn search(state: State<'_, DbState>, lang: String, q: String, sync: bool) -> Result<db::SearchResult, String> {
+    let conn = state.db.lock().map_err(|_| "数据库锁失败".to_string())?;
+    db::search(&conn, &lang, &q, sync)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let handle = app.handle();
+            let path = resolve_db(handle)?;
+            let conn = db::open(&path)?;
+            app.manage(DbState { db: Mutex::new(conn) });
+            app.manage(tts::TtsState::new());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_library,
+            get_chapter,
+            search,
+            tts::tts_status,
+            tts::tts_download_model,
+            tts::tts_remove_model,
+            tts::tts_speak
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

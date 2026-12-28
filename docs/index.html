@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生命长进 · LifeGrouth — 项目文档</title>
+<meta name="description" content="LifeGrouth（生命长进）：离线阅读与朗读应用，书架收录《生命读经》，帮助更多人认识真理、深刻理解圣经，生命获得属灵长进。">
+<style>
+:root{
+  --bg:#F6F1E9; --surface:#FFFDF9; --surface-2:#F0E9DD; --border:#E6DCCD; --border-soft:#EFE8DC;
+  --text:#2C221B; --text-2:#6F6054; --text-3:#9C8D7F;
+  --primary:#8B5A34; --primary-2:#A26C42; --primary-soft:#F2E6D7; --primary-softer:#F9F3EA;
+  --hero-a:#7A4D2A; --hero-b:#A9734A; --gold:#C9A46B; --mark:#F4DDA4;
+  --radius:16px; --shadow:0 1px 2px rgba(70,45,20,.05),0 10px 30px rgba(70,45,20,.08);
+  --font-ui:"Noto Sans SC","PingFang SC","Microsoft YaHei","Source Han Sans SC",system-ui,sans-serif;
+  --font-serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --mono:"JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#14110E; --surface:#1D1915; --surface-2:#27221C; --border:#332C24; --border-soft:#2A241D;
+    --text:#E9E0D4; --text-2:#AD9F90; --text-3:#7F7366;
+    --primary:#D7A46E; --primary-2:#E5B787; --primary-soft:#352A20; --primary-softer:#241E18;
+    --hero-a:#3A2818; --hero-b:#5B3D25; --gold:#D7A46E; --mark:#6B5323;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-ui);line-height:1.75;-webkit-font-smoothing:antialiased;font-size:15.5px}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+img{max-width:100%;display:block}
+h1,h2,h3,h4{line-height:1.35;margin:0}
+code,pre{font-family:var(--mono)}
+code{font-size:.9em;background:var(--surface-2);padding:2px 6px;border-radius:6px;color:var(--text)}
+pre{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.7;color:var(--text)}
+pre code{background:none;padding:0}
+
+/* ---------- 顶部导航 ---------- */
+.topbar{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border-soft)}
+.topbar-in{max-width:1120px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-serif);font-weight:700;font-size:17px;letter-spacing:.03em;color:var(--text)}
+.brand svg{width:30px;height:30px;border-radius:8px;box-shadow:var(--shadow)}
+.brand small{font-family:var(--font-ui);font-weight:500;font-size:12px;color:var(--text-3);letter-spacing:.06em}
+.nav{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap}
+.nav a{color:var(--text-2);font-size:13.5px;padding:6px 10px;border-radius:8px}
+.nav a:hover{background:var(--surface-2);color:var(--text);text-decoration:none}
+
+/* ---------- Hero ---------- */
+.hero{position:relative;overflow:hidden;background:radial-gradient(110% 140% at 100% 0%,rgba(255,233,200,.22),transparent 55%),linear-gradient(135deg,var(--hero-a),var(--hero-b));color:#FFF8EF;padding:72px 22px 78px}
+.hero-in{max-width:1120px;margin:0 auto;position:relative}
+.hero::after{content:"";position:absolute;right:-80px;bottom:-140px;width:420px;height:420px;border-radius:50%;border:1px solid rgba(255,240,220,.16);box-shadow:0 0 0 48px rgba(255,240,220,.05),0 0 0 100px rgba(255,240,220,.035);pointer-events:none}
+.kicker{font-size:12.5px;letter-spacing:.2em;opacity:.82;margin-bottom:14px}
+.hero h1{font-family:var(--font-serif);font-size:clamp(34px,5.2vw,54px);letter-spacing:.06em;font-weight:700;margin-bottom:14px}
+.hero h1 span{font-family:var(--font-ui);font-size:.42em;font-weight:500;letter-spacing:.14em;opacity:.78;margin-left:14px;vertical-align:.35em}
+.hero p.lead{font-size:clamp(15px,1.8vw,18px);line-height:1.9;max-width:40em;margin:0 0 26px;opacity:.94}
+.badges{display:flex;flex-wrap:wrap;gap:8px}
+.badge-pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:5px 12px;border-radius:999px;background:rgba(255,250,242,.14);border:1px solid rgba(255,244,230,.24);color:#FFF6E9}
+.hero-actions{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 20px;border-radius:11px;font-size:14px;font-weight:600;transition:all .15s;border:1px solid transparent;cursor:pointer}
+.btn-primary{background:#FFF6E9;color:#6E4525}
+.btn-primary:hover{background:#fff;text-decoration:none}
+.btn-ghost{background:rgba(255,250,242,.12);border-color:rgba(255,244,230,.3);color:#FFF6E9}
+.btn-ghost:hover{background:rgba(255,250,242,.2);text-decoration:none}
+
+/* ---------- 版心 ---------- */
+main{max-width:1120px;margin:0 auto;padding:0 22px 80px}
+section{padding-top:56px;scroll-margin-top:64px}
+.sec-kicker{font-size:12px;letter-spacing:.18em;color:var(--primary);font-weight:600;margin-bottom:8px}
+.sec-title{font-family:var(--font-serif);font-size:clamp(24px,3vw,32px);font-weight:700;letter-spacing:.02em;margin-bottom:10px}
+.sec-sub{color:var(--text-2);max-width:48em;margin:0 0 26px;font-size:15px}
+.card{background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--radius);box-shadow:var(--shadow)}
+
+/* ---------- 使命 ---------- */
+.mission{display:grid;grid-template-columns:1.15fr .85fr;gap:24px;align-items:stretch}
+.mission-main{padding:32px 34px;position:relative;overflow:hidden}
+.mission-main::before{content:"";position:absolute;left:0;top:26px;bottom:26px;width:4px;border-radius:0 4px 4px 0;background:var(--primary)}
+.mission-main .verse-like{font-family:var(--font-serif);font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.75;letter-spacing:.02em;margin:0 0 18px}
+.mission-main p{color:var(--text-2);margin:0 0 12px}
+.mission-pillars{display:flex;flex-direction:column;gap:12px}
+.pillar{padding:18px 20px;display:flex;gap:14px;align-items:flex-start}
+.pillar .num{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary);font-family:var(--font-serif);font-weight:700}
+.pillar h4{font-size:15.5px;margin-bottom:3px}
+.pillar p{margin:0;font-size:13.5px;color:var(--text-2);line-height:1.7}
+
+/* ---------- 功能卡片 ---------- */
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.feat{padding:20px 20px 18px}
+.feat .ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--primary-softer);color:var(--primary);margin-bottom:12px}
+.feat h3{font-size:16px;margin-bottom:6px}
+.feat p{margin:0;font-size:13.5px;color:var(--text-2);line-height:1.75}
+
+/* ---------- 通用排版 ---------- */
+.prose p{margin:.6em 0}
+.prose ul,.prose ol{margin:.5em 0;padding-left:1.4em}
+.prose li{margin:.3em 0}
+.muted{color:var(--text-2)}
+.small{font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;background:var(--primary-softer);color:var(--primary);font-size:12px;font-weight:600}
+.table-wrap{overflow-x:auto;border:1px solid var(--border-soft);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:11px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border-soft)}
+th{font-size:12.5px;letter-spacing:.06em;color:var(--text-3);font-weight:600;background:var(--surface-2);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td b{font-weight:600}
+.note{padding:16px 18px;border-radius:14px;background:var(--primary-softer);border:1px solid var(--border-soft);font-size:13.5px;color:var(--text-2);line-height:1.8}
+.note b{color:var(--text)}
+
+/* ---------- 信息架构图 ---------- */
+.ia{padding:24px 26px;font-size:14px;line-height:1.95}
+.ia .lv1{font-weight:700}
+.ia .lv2{padding-left:1.6em;color:var(--text-2)}
+.ia .lv3{padding-left:3.2em;color:var(--text-3);font-size:13px}
+.ia code{background:var(--primary-softer);color:var(--primary)}
+.ia .tree{font-family:var(--mono);color:var(--text-3);margin-right:4px}
+
+/* ---------- 色板 ---------- */
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 4px}
+.sw{border-radius:12px;overflow:hidden;border:1px solid var(--border-soft);background:var(--surface)}
+.sw .box{height:54px}
+.sw .sw-lb{padding:7px 10px;font-size:12px;color:var(--text-2);display:flex;justify-content:space-between;gap:6px}
+.sw .sw-lb code{background:none;padding:0;font-size:11.5px;color:var(--text-3)}
+
+/* ---------- 截图 ---------- */
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.shot{padding:0;overflow:hidden;cursor:zoom-in;text-align:left;font:inherit;color:inherit;transition:transform .15s,box-shadow .15s}
+.shot:hover{transform:translateY(-2px);box-shadow:0 1px 2px rgba(70,45,20,.05),0 16px 36px rgba(70,45,20,.12)}
+.shot .ph{aspect-ratio:16/10;background:var(--surface-2);overflow:hidden;display:grid;place-items:center}
+.shot .ph img{width:100%;height:100%;object-fit:cover;object-position:top left}
+.shot.portrait .ph{aspect-ratio:3/4}
+.shot.portrait .ph img{object-fit:contain;background:var(--bg)}
+.shot .cap{padding:10px 12px 12px;font-size:13px;font-weight:600}
+.shot .cap small{display:block;font-weight:400;color:var(--text-3);font-size:12px;margin-top:2px}
+.subhead{font-size:13px;font-weight:700;letter-spacing:.1em;color:var(--text-3);margin:26px 0 12px;display:flex;align-items:center;gap:10px}
+.subhead::after{content:"";flex:1;height:1px;background:var(--border-soft)}
+
+/* ---------- 灯箱 ---------- */
+.lb{position:fixed;inset:0;z-index:100;background:rgba(18,14,10,.92);display:none;flex-direction:column;color:#F3EBE0}
+.lb.open{display:flex}
+.lb-top{display:flex;align-items:center;gap:12px;padding:12px 16px;font-size:14px}
+.lb-top .sp{flex:1}
+.lb button{background:rgba(255,255,255,.1);border:0;color:#F3EBE0;width:38px;height:38px;border-radius:10px;cursor:pointer;font-size:18px;display:grid;place-items:center}
+.lb button:hover{background:rgba(255,255,255,.2)}
+.lb-stage{flex:1;min-height:0;display:grid;place-items:center;padding:0 16px 16px;overflow:hidden}
+.lb-stage img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 20px 70px rgba(0,0,0,.55);background:#fff}
+
+/* ---------- 音频样例 ---------- */
+.samples{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.sample{padding:16px 18px}
+.sample h4{font-size:14.5px;margin-bottom:4px}
+.sample p{margin:0 0 10px;font-size:13px;color:var(--text-2)}
+.sample audio{width:100%;height:38px}
+.sample.hl{border-color:var(--primary);background:linear-gradient(180deg,var(--primary-softer),var(--surface))}
+
+/* ---------- 架构 ---------- */
+.arch{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.arch .card{padding:20px}
+.arch h4{font-size:15px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.arch h4 .dot{width:8px;height:8px;border-radius:50%;background:var(--primary)}
+.arch ul{margin:0;padding-left:1.2em;font-size:13.5px;color:var(--text-2)}
+.arch li{margin:4px 0}
+.tree-box{padding:20px 22px;font-family:var(--mono);font-size:12.8px;line-height:1.85;white-space:pre;overflow-x:auto;color:var(--text-2)}
+.tree-box b{color:var(--text);font-weight:600}
+
+footer{border-top:1px solid var(--border-soft);padding:30px 22px 46px;color:var(--text-3);font-size:13px}
+.footer-in{max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}
+.footer-in .brand{font-size:14px}
+.footer-in .brand svg{width:24px;height:24px;border-radius:6px}
+.footer-in .sp{flex:1}
+
+@media (max-width: 900px){
+  .mission,.grid-3,.grid-2,.arch,.samples{grid-template-columns:1fr}
+  .swatches{grid-template-columns:repeat(2,1fr)}
+  .nav{display:none}
+  section{padding-top:42px}
+  main{padding:0 16px 60px}
+  .hero{padding:52px 18px 56px}
+  .mission-main{padding:24px 22px}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="#top" style="text-decoration:none">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A26C42"/><stop offset="1" stop-color="#7A4D2A"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#lg)"/><circle cx="20" cy="13.2" r="3" fill="#FBE9CC"/><g stroke="#FBE9CC" stroke-width="1.3" stroke-linecap="round"><path d="M20 6.8v1.6"/><path d="M14.4 9.2l1.1 1.1"/><path d="M25.6 9.2l-1.1 1.1"/></g><path d="M9.2 19.4c3.7-1.3 7.2-1 10.8 1.2 3.6-2.2 7.1-2.5 10.8-1.2v10.4c-3.7-1.2-7.2-.9-10.8 1.3-3.6-2.2-7.1-2.5-10.8-1.3z" fill="#FBF1E2"/><path d="M20 20.6v10.4" stroke="#B98A62" stroke-width="1.2"/></svg>
+      生命长进 <small>LifeGrouth</small>
+    </a>
+    <nav class="nav" aria-label="页面导航">
+      <a href="#mission">项目意义</a>
+      <a href="#features">功能</a>
+      <a href="#design">体验设计</a>
+      <a href="#tts">离线朗读</a>
+      <a href="#content">内容与资源</a>
+      <a href="#architecture">技术架构</a>
+      <a href="#build">开发构建</a>
+      <a href="#screenshots">界面预览</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero" id="top">
+  <div class="hero-in">
+    <div class="kicker">生命长进 · 离线阅读与朗读</div>
+    <h1>生命长进<span>LifeGrouth</span></h1>
+    <p class="lead">一个安静、顺手、离线可用的属灵阅读器，书架收录《生命读经》。愿更多人认识真理，更深刻地理解圣经，并在每日的阅读与聆听中得着生命的供应，在属灵上不断长进。</p>
+    <div class="badges">
+      <span class="badge-pill">Tauri 2 + Rust</span>
+      <span class="badge-pill">离线全文 · 简繁双版</span>
+      <span class="badge-pill">离线神经语音朗读</span>
+      <span class="badge-pill">桌面 + 移动端自适应</span>
+      <span class="badge-pill">Linux / Windows / Android</span>
+    </div>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#mission">了解项目意义</a>
+      <a class="btn btn-ghost" href="#screenshots">查看界面预览</a>
+      <a class="btn btn-ghost" href="#tts">试听朗读样例</a>
+    </div>
+  </div>
+</section>
+
+<main>
+
+<!-- ================= 项目意义 ================= -->
+<section id="mission">
+  <div class="sec-kicker">WHY · 项目意义</div>
+  <h2 class="sec-title">让真理被更多人认识，让生命在话语中长进</h2>
+  <p class="sec-sub">技术上的一切取舍，最终都服务于一件事：让人愿意打开、读得进去，并且读得长久。</p>
+  <div class="mission">
+    <div class="card mission-main">
+      <p class="verse-like">开发 LifeGrouth，是希望用现代、安静、顺手的阅读体验，陪伴每一位愿意亲近神的人，读经、明理、生命长进。</p>
+      <p>《生命读经》把整本圣经逐卷逐篇地打开，不只在道理上解释字句，更引导人遇见话语背后的基督。这套内容本身极为丰富，但旧有的阅读工具已显陈旧：界面拥挤、纲目与正文割裂、缺少朗读与桌面端，许多人因此浅尝辄止。</p>
+      <p>我们重新设计并实现了这个工具：把干扰减到最少，把纲目、图表与正文连成一体，把朗读做成不占空间、不依赖网络的离线语音，让阅读重新成为一件安静而专注的事。</p>
+      <p class="small muted" style="margin-top:14px">我们希望技术退到背后，让内容成为主角。</p>
+    </div>
+    <div class="mission-pillars">
+      <div class="card pillar"><div class="num">一</div><div><h4>认识真理</h4><p>把全备的真理清楚、完整、随时随地呈现在读者面前——离线可用，简繁皆备，打开即读。</p></div></div>
+      <div class="card pillar"><div class="num">二</div><div><h4>深刻理解圣经</h4><p>纲目内嵌正文、随读随查；17 张研读图表还原圣经结构与神圣经纶的脉络，帮助读者把握每一卷书的全貌。</p></div></div>
+      <div class="card pillar"><div class="num">三</div><div><h4>属灵生命长进</h4><p>舒适的排版、持续的记忆、自然的朗读，让话语成为每日的供应，在读、听、默想之间生命被滋养、长大。</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 功能 ================= -->
+<section id="features">
+  <div class="sec-kicker">FEATURES · 功能一览</div>
+  <h2 class="sec-title">该有的都有，而且用起来顺手</h2>
+  <p class="sec-sub">完整保留旧版的全部能力，并按现代阅读应用的标准重做每一处交互。</p>
+  <div class="grid-3">
+    <div class="card feat">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></div>
+      <h3>书库与一键续读</h3>
+      <p>63 卷 · 1,984 篇完整目录，书卷卡片与可展开目录树并用；首页「继续阅读」记住你在哪一篇、哪一段，再次打开自动回到上次位置。</p>
+    </div>
+    <div class="card feat">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M8 7h7"/><path d="M8 11h7"/></svg></div>
+      <h3>沉浸阅读</h3>
+      <p>宋体正文、首行缩进、两端对齐；1–4 级纲目直接内嵌正文，读经、诗歌、内嵌图表各有恰当的排版，篇尾自然衔接上/下一篇。</p>
+    </div>
+    <div class="card feat">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+      <h3>全文搜索</h3>
+      <p>全库 11.3 万段落即时检索：关键词高亮、上下文摘录、命中计数，点击结果直达原篇原段；支持简繁互通与 <code>Ctrl K</code> 快捷呼出。</p>
+    </div>
+    <div class="card feat">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></div>
+      <h3>书签与进度</h3>
+      <p>阅读中一键收藏当前段落，书签自动带上出处、纲目小标题与摘录，随时回到原处；进度、书签与设置只保存在本机。</p>
+    </div>
+    <div class="card feat">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.1 6a2 2 0 0 0 1.8 0l3.7-1.9A1 1 0 0 1 21 5v12.8a1 1 0 0 1-.6.9l-4.5 2.3a2 2 0 0 1-1.8 0l-4.2-2.2a2 2 0 0 0-1.8 0l-3.7 1.9A1 1 0 0 1 3 19.8V7a1 1 0 0 1 .6-.9l4.5-2.3a2 2 0 0 1 1.8 0z"/><path d="M15 5.8v15"/><path d="M9 3.2v15"/></svg></div>
+      <h3>研读图表</h3>
+      <p>17 张结构图独立成页，也在正文相关位置内嵌呈现；全屏灯箱支持滚轮缩放、拖拽平移、翻页与键盘操作。</p>
+    </div>
+    <div class="card feat">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg></div>
+      <h3>离线语音朗读</h3>
+      <p>不内置任何音频文件：基于 ZipVoice 神经语音模型，克隆指定朗读音色，自然有「人味」；逐句高亮跟随、自动滚动、读完自动连播下一篇。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 体验设计 ================= -->
+<section id="design">
+  <div class="sec-kicker">DESIGN · 体验设计</div>
+  <h2 class="sec-title">从「功能不缺但不好用」到「简洁、好看、顺手」</h2>
+  <p class="sec-sub">设计从一份旧版体验诊断开始：不增删核心功能，而是重做信息层级、视觉语言与每一处交互细节。</p>
+
+  <div class="subhead">旧版体验问题 → 新版做法</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>位置</th><th>旧版问题</th><th>新版做法</th></tr></thead>
+      <tbody>
+        <tr><td><b>首页</b></td><td>单列长篇目、序号跳号；底部 6 格功能宫格常驻；跳选书卷、搜索、书签、图表、关于、设置平铺，主次不分</td><td>顶部「继续阅读」主卡片 + 书卷卡片网格；六大功能重组为 5 个导航，移动端底部只留 4 个标签</td></tr>
+        <tr><td><b>阅读页</b></td><td>纲目弹窗与正文割裂；无进度感；无内嵌标题层级；长文没有位置感</td><td>1–4 级纲目内嵌正文；桌面右栏常驻纲目并随滚动高亮，移动端收纳为底部抽屉；顶部 2px 进度条；篇尾上/下一篇自动跨卷</td></tr>
+        <tr><td><b>搜索</b></td><td>结果只有简单列表，无上下文高亮与计数，简繁不能互通</td><td>大号搜索框 + 可点关键词；结果含出处、上下文高亮与命中总数；点击直达原段；支持简繁互通</td></tr>
+        <tr><td><b>书签</b></td><td>只有列表与删除，不清楚收藏的是哪一段</td><td>卡片展示出处、纲目定位、两行摘录与时间；一键跳转、「跳转到此处」精确回到段落</td></tr>
+        <tr><td><b>图表</b></td><td>只有放大/缩小按钮的固定位图；正文中的图表引用看不到</td><td>独立图表页 + 正文内嵌图卡；全屏灯箱支持滚轮缩放、拖拽、翻页与键盘</td></tr>
+        <tr><td><b>设置</b></td><td>概念多而混乱，含已失效的注册与重设序号</td><td>只保留真正有用的项：纸白/米黄/夜间三主题、字号、衬线/黑体、行距、简繁、简繁互通搜索、朗读与语音模型管理</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="subhead">七条设计原则</div>
+  <div class="grid-2">
+    <div class="card feat"><h3>① 打开即读</h3><p>首页最大的卡片永远是「继续阅读」；再次打开同一篇自动回到上次位置。</p></div>
+    <div class="card feat"><h3>② 内容优先</h3><p>阅读页没有常驻装饰，只有正文与一条细进度条；工具栏收起为 56px 顶栏。</p></div>
+    <div class="card feat"><h3>③ 就近导航</h3><p>上/下一篇放在篇尾，读完自然进入下一篇；键盘 ←/→ 翻篇，纲目点击即定位。</p></div>
+    <div class="card feat"><h3>④ 层级清晰</h3><p>一屏只突出一个主操作；旧版 6 个并列功能收敛为 5 个导航。</p></div>
+    <div class="card feat"><h3>⑤ 即时反馈</h3><p>本地数据零等待；悬停、按下、选中都有 150–200ms 柔和过渡；设置立即生效并记忆。</p></div>
+    <div class="card feat"><h3>⑥ 两套手感</h3><p>视觉一致，骨架不同：桌面四栏，移动沉浸；各自符合平台习惯。</p></div>
+    <div class="card feat"><h3>⑦ 克制的个性化</h3><p>只保留真正有用的选项，去掉注册与无效开关。</p></div>
+    <div class="card feat"><h3>体验指标</h3><p>冷启动到正文 ≤ 1 次点击；任意段落可达 ≤ 3 步；切换主题/字号/篇章无可感知等待。</p></div>
+  </div>
+
+  <div class="subhead">信息架构</div>
+  <div class="card ia">
+    <div class="lv1">生命长进</div>
+    <div class="lv2"><span class="tree">├─</span>书库（首页）：继续阅读 · 研读图表 · 旧约 36 卷 / 新约 27 卷 · 桌面端目录树</div>
+    <div class="lv2"><span class="tree">├─</span>阅读页 <code>/read/:book/:chapter?s=:section</code>：顶栏 · 正文（内嵌纲目/读经/诗歌/图表）· 篇尾导航 · 本篇纲目（右栏 / 底部抽屉）</div>
+    <div class="lv2"><span class="tree">├─</span>书卷页 <code>/book/:book</code>：篇目列表，桌面端与目录树联动</div>
+    <div class="lv2"><span class="tree">├─</span>搜索 <code>/search</code>：搜索框 · 关键词建议 · 简繁互通 · 结果卡片</div>
+    <div class="lv2"><span class="tree">├─</span>书签 <code>/bookmarks</code>：出处 · 纲目 · 摘录 · 时间 · 跳转 / 删除</div>
+    <div class="lv2"><span class="tree">├─</span>图表 <code>/maps</code>：17 张网格 → 全屏灯箱（缩放 / 拖拽 / 翻页）</div>
+    <div class="lv2"><span class="tree">└─</span>设置 <code>/settings</code>：外观 / 阅读 / 语言与显示 / 朗读 / 数据 / 关于</div>
+  </div>
+
+  <div class="subhead">关键界面设计</div>
+  <div class="grid-2 prose">
+    <div class="card feat">
+      <h3>阅读页（核心）</h3>
+      <p>页首：眉题（书名 · 第 N / 总篇数）→ 衬线篇题 → 字数与预计阅读时间。正文默认 18px 宋体、行高 1.9、首行缩进 2 字符、段距 0.78em，字号 15–24 可调。读经以淡色提示框呈现，诗歌居中成节，内嵌图表为带图注的白色图卡。</p>
+    </div>
+    <div class="card feat">
+      <h3>纲目与正文联动</h3>
+      <p>纲目 1 级带竖条加粗，2–4 级逐级变小变轻；5 级以上只留在侧栏纲目。滚动时纲目自动高亮当前所在层级（scrollspy），点击条目平滑定位；移动端由底部抽屉承载，内置 A−/A+ 字号调节。</p>
+    </div>
+    <div class="card feat">
+      <h3>搜索体验</h3>
+      <p>输入停顿约 180ms 后自动检索；结果卡片显示书卷缩写、书名、篇题与上下文片段，关键词以纸黄色高亮；结果过多时显示总数与前 60 条。简体无结果且开启「简繁互通」时自动尝试繁体库，反之亦然。</p>
+    </div>
+    <div class="card feat">
+      <h3>图表灯箱</h3>
+      <p>滚轮缩放（100%–600%）、放大后拖拽平移、双击放大、适应窗口；<code>←/→</code> 翻页、<code>+/−</code> 缩放、<code>0</code> 复位、<code>Esc</code> 关闭。扫描图保持白底，不随夜间主题反色，保证可读性。</p>
+    </div>
+  </div>
+
+  <div class="subhead">视觉规范</div>
+  <div class="swatches">
+    <div class="sw"><div class="box" style="background:#F6F1E9"></div><div class="sw-lb"><span>纸白 · 底色</span><code>#F6F1E9</code></div></div>
+    <div class="sw"><div class="box" style="background:#FFFDF9"></div><div class="sw-lb"><span>卡片</span><code>#FFFDF9</code></div></div>
+    <div class="sw"><div class="box" style="background:#FCF9F4"></div><div class="sw-lb"><span>阅读底</span><code>#FCF9F4</code></div></div>
+    <div class="sw"><div class="box" style="background:#2C221B"></div><div class="sw-lb"><span>正文</span><code>#2C221B</code></div></div>
+    <div class="sw"><div class="box" style="background:#8B5A34"></div><div class="sw-lb"><span>主色 · 棕金</span><code>#8B5A34</code></div></div>
+    <div class="sw"><div class="box" style="background:#F2E6D7"></div><div class="sw-lb"><span>主色浅底</span><code>#F2E6D7</code></div></div>
+    <div class="sw"><div class="box" style="background:#EEE3CB"></div><div class="sw-lb"><span>米黄 · 底色</span><code>#EEE3CB</code></div></div>
+    <div class="sw"><div class="box" style="background:#14110E"></div><div class="sw-lb"><span>夜间 · 底色</span><code>#14110E</code></div></div>
+  </div>
+  <div class="table-wrap" style="margin-top:12px">
+    <table>
+      <thead><tr><th>主题</th><th>应用底色 / 卡片 / 阅读底</th><th>正文 / 次文字</th><th>主色 / 高亮</th></tr></thead>
+      <tbody>
+        <tr><td><b>纸白（默认）</b></td><td><code>#F6F1E9</code> / <code>#FFFDF9</code> / <code>#FCF9F4</code></td><td><code>#2C221B</code> / <code>#6F6054</code></td><td><code>#8B5A34</code> / <code>#F4DDA4</code></td></tr>
+        <tr><td><b>米黄</b></td><td><code>#EEE3CB</code> / <code>#F7EEDB</code> / <code>#F5EBD5</code></td><td><code>#3A2D1E</code> / <code>#6E5B42</code></td><td><code>#8A5730</code> / <code>#EDCF85</code></td></tr>
+        <tr><td><b>夜间</b></td><td><code>#14110E</code> / <code>#1D1915</code> / <code>#191611</code></td><td><code>#E9E0D4</code> / <code>#AD9F90</code></td><td><code>#D7A46E</code> / <code>#6B5323</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note" style="margin-top:12px">
+    <b>字体与比例</b>：界面使用 Noto Sans SC / 苹方 / 微软雅黑；正文使用思源宋体 / 宋体（可切换黑体）。卡片圆角 14–16px，按钮 10–11px；正文栏最大宽 780px，18px 字号下约 38 字/行。<b>动效</b>：150–200ms 缓动，仅用于悬停、抽屉与灯箱，尊重「减少动态效果」系统设置。
+  </div>
+
+  <div class="subhead">桌面端与移动端 · 键盘快捷键</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>桌面（≥ 900px 图标栏；≥ 1024px 目录树；≥ 1320px 右栏纲目）</th><th>移动（&lt; 900px）</th></tr></thead>
+      <tbody>
+        <tr><td><b>导航</b></td><td>左侧 72px 图标栏 + 书库树面板 + 主区</td><td>顶部栏 + 底部 4 标签（书库 / 搜索 / 书签 / 设置）</td></tr>
+        <tr><td><b>阅读页</b></td><td>四栏并排，纲目常驻；顶栏带 A−/A+</td><td>两行标题顶栏 + 书签 + 纲目抽屉；隐藏底部标签，全屏沉浸</td></tr>
+        <tr><td><b>快捷键</b></td><td colspan="2"><code>← / →</code> 上/下一篇 · <code>B</code> 书签 · <code>P</code> 开始/暂停朗读 · <code>+ / −</code> 字号 · <code>Ctrl+K</code> 搜索 · 灯箱内 <code>← → + − 0 Esc</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 离线朗读 ================= -->
+<section id="tts">
+  <div class="sec-kicker">TTS · 离线朗读</div>
+  <h2 class="sec-title">不存一段音频，却有自然的人声</h2>
+  <p class="sec-sub">正文约 911 万字，按正常语速朗读约 560 小时——预先生成 MP3 哪怕压到 32 kbps 也要约 7.7 GB。LifeGrouth 改用实时神经语音合成：安装包不增大，按需下载一个语音模型，音色、语速都能自由调整。</p>
+
+  <div class="samples" style="margin-bottom:18px">
+    <div class="card sample hl">
+      <h4>仿 Mat-020 音色 · 样例</h4>
+      <p>以指定的朗读原声为参考音色，用 ZipVoice 零样本克隆合成。和下方其他音色同一段文字，可直接对比。</p>
+      <audio controls preload="none" src="tts-samples/zipvoice-仿Mat020-样例.mp3"></audio>
+    </div>
+    <div class="card sample hl">
+      <h4>仿 Mat-020 音色 · 马太福音第二十篇片段</h4>
+      <p>同一音色朗读正文片段，可与参考原声对照聆听音色还原度。</p>
+      <audio controls preload="none" src="tts-samples/zipvoice-仿Mat020-马太20篇片段.mp3"></audio>
+    </div>
+    <div class="card sample">
+      <h4>对照：Kokoro 女声</h4>
+      <p>Kokoro v1.1 内置音色（100 个中文音色可选），作为低配设备或其它音色的备选。</p>
+      <audio controls preload="none" src="tts-samples/kokoro-女声-1.mp3"></audio>
+    </div>
+    <div class="card sample">
+      <h4>对照：Kokoro 男声</h4>
+      <p>同一段文字、同一模型内的另一音色；切换音色不增加任何体积。</p>
+      <audio controls preload="none" src="tts-samples/kokoro-男声-1.mp3"></audio>
+    </div>
+  </div>
+
+  <div class="subhead">方案选型与实测</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><b>首选引擎</b></td><td>sherpa-onnx 统一运行时（Rust 绑定，支持 Linux / Windows / Android），模型按需下载、可替换</td></tr>
+        <tr><td><b>默认音色</b></td><td><b>ZipVoice 零样本克隆</b>（<code>zipvoice-distill-int8-zh-en-emilia</code> + <code>vocos_24khz</code> 声码器，Apache-2.0）：随应用内置 8.2 秒参考片段与文本，克隆结果与参考音的说话人相似度 0.83–0.88（参考音自身片段间为 0.86–0.88），音色基本就是同一个声音；以后想换音色只需替换这一小段参考音频</td></tr>
+        <tr><td><b>体积</b></td><td>模型压缩包约 109MB + 声码器约 54MB ≈ <b>下载约 163MB、解压约 200MB</b>；安装包本身不增大，首次点击「朗读」时下载，支持后台进行</td></tr>
+        <tr><td><b>性能（本机 x86_64、4 线程 CPU）</b></td><td>加载约 1 秒；整段合成 RTF 0.82–1.0；按句流水线播放：首句约 2 秒，后续合成速度约等于播放速度，可连续读完一篇</td></tr>
+        <tr><td><b>轻量备选</b></td><td>Kokoro v1.1-zh int8（约 140MB，100 个中文音色，24kHz），适合低配设备或想要其它音色时使用；系统自带语音机械感重，不作为默认方案</td></tr>
+        <tr><td><b>读音校正</b></td><td>圣经专名与常见神学词汇、多音字通过用户词典校准；数字、日期、经节号由规则表处理；模型不支持的引号、括号等在送合成前自动清理</td></tr>
+        <tr><td><b>语速</b></td><td>0.8× / 1× / 1.25×，采用播放端变速（保持音高），不重新合成</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="subhead">朗读交互</div>
+  <div class="grid-2 prose">
+    <div class="card feat"><h3>一键开读，从眼前开始</h3><p>点阅读页顶栏的喇叭按钮或按 <code>P</code>，从当前屏幕第一句开始读，不必回到篇首；未下载模型时弹出下载引导，完成后自动继续。</p></div>
+    <div class="card feat"><h3>逐句高亮跟随</h3><p>当前句以纸黄色高亮并自动滚动到可视区中部；随时点击正文任意一句，即从该句继续朗读。</p></div>
+    <div class="card feat"><h3>底部播放条</h3><p>播放/暂停、当前句摘录、「第 x / y 句」与细进度条、语速切换、停止；合成下一句时显示「语音合成中…」。</p></div>
+    <div class="card feat"><h3>自动连播下一篇</h3><p>一篇读完自动进入下一篇并从开头继续（可在设置关闭）；阅读进度随朗读同步更新，首页「继续阅读」随之变化。</p></div>
+  </div>
+</section>
+
+<!-- ================= 内容与资源 ================= -->
+<section id="content">
+  <div class="sec-kicker">CONTENT · 内容与资源</div>
+  <h2 class="sec-title">丰富的内容，完整的结构</h2>
+  <p class="sec-sub">本项目所使用的一切内容和资源（正文、纲目、图表、朗读参考音频等）均来自网络公开资料，经整理后用于离线阅读体验。</p>
+  <div class="grid-3" style="margin-bottom:14px">
+    <div class="card feat" style="text-align:center"><div style="font-family:var(--font-serif);font-size:34px;font-weight:700;color:var(--primary)">63</div><p>卷书（旧约 36 · 新约 27）</p></div>
+    <div class="card feat" style="text-align:center"><div style="font-family:var(--font-serif);font-size:34px;font-weight:700;color:var(--primary)">1,984</div><p>篇生命读经信息</p></div>
+    <div class="card feat" style="text-align:center"><div style="font-family:var(--font-serif);font-size:34px;font-weight:700;color:var(--primary)">911 万</div><p>简体正文（繁体另有一套全文）</p></div>
+    <div class="card feat" style="text-align:center"><div style="font-family:var(--font-serif);font-size:34px;font-weight:700;color:var(--primary)">47,546</div><p>条纲目（最多 10 级层次）</p></div>
+    <div class="card feat" style="text-align:center"><div style="font-family:var(--font-serif);font-size:34px;font-weight:700;color:var(--primary)">113,651</div><p>个正文段落（含读经、诗歌、图表引用）</p></div>
+    <div class="card feat" style="text-align:center"><div style="font-family:var(--font-serif);font-size:34px;font-weight:700;color:var(--primary)">17</div><p>张研读结构图</p></div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>资源</th><th>说明</th><th>来源</th></tr></thead>
+      <tbody>
+        <tr><td><b>正文与纲目</b></td><td>新旧约生命读经简体 / 繁体全文、篇题与多级纲目；每篇中位长度约 4,345 字（10–15 分钟读完），以「篇」为天然阅读单元</td><td>网络公开资料整理</td></tr>
+        <tr><td><b>研读图表</b></td><td>国度图表、神新约的经纶、神圣经纶的过程、帐幕、圣殿平面图、马可福音的逐步发展等 17 张；正文中另有 18 处图表引用直接内嵌呈现</td><td>网络公开资料整理</td></tr>
+        <tr><td><b>朗读参考音色</b></td><td>马太福音生命读经第二十篇朗读音频的 8.2 秒片段及其文字，随应用内置作为克隆参考</td><td>网络公开音频</td></tr>
+        <tr><td><b>界面图标与视觉</b></td><td>应用图标、界面图标为原创绘制；配色与排版为本项目设计</td><td>本项目原创</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note" style="margin-top:14px">
+    <b>使用声明</b>：《生命读经》正文与图表的相关权利归其权利人所有。本项目仅供内部传阅与个人学习使用，不上架应用商店、不公开分发；如公开使用或分发，请先取得权利人授权。界面设计与程序代码为本项目原创；所引用的开源组件遵循各自许可（Tauri、sherpa-onnx、ZipVoice 等均为宽松开源许可）。
+  </div>
+</section>
+
+<!-- ================= 技术架构 ================= -->
+<section id="architecture">
+  <div class="sec-kicker">ARCHITECTURE · 技术架构</div>
+  <h2 class="sec-title">Tauri 2 + Rust + TypeScript</h2>
+  <p class="sec-sub">原生壳、Rust 后端、无框架前端：体积小、启动快、全离线，同一套代码面向 Linux、Windows 与 Android。</p>
+  <div class="arch" style="margin-bottom:14px">
+    <div class="card">
+      <h4><span class="dot"></span>前端 · TypeScript + Vite</h4>
+      <ul>
+        <li><code>src/app.ts</code>：路由、页面渲染、交互与朗读播放器</li>
+        <li><code>src/api.ts</code>：统一数据接口；Tauri 环境走 <code>invoke</code>，浏览器预览回退到离线 JSON</li>
+        <li><code>src/styles.css</code>：三套主题的设计变量与全部组件样式</li>
+        <li>Web Audio 播放 WAV、按句流水线预取、播放端倍速变速</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4><span class="dot"></span>后端 · Rust（Tauri 2）</h4>
+      <ul>
+        <li><code>db.rs</code>：内容库只读查询（书库、篇章、全文搜索与简繁互通）</li>
+        <li><code>tts.rs</code>：sherpa-onnx 静态链接；ZipVoice 语音合成；模型下载、解压、删除与进度事件</li>
+        <li><code>lib.rs</code>：应用装配、数据文件解析与命令注册</li>
+        <li>内置参考音色（编译进二进制），命令直接返回 WAV 字节</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4><span class="dot"></span>数据与资源</h4>
+      <ul>
+        <li><code>lifestudy.db</code>：只读内容库（约 81MB），首次启动复制到应用数据目录</li>
+        <li>用户书签、阅读进度与设置存于本机，不上传任何服务器</li>
+        <li>内容库、研读图表与朗读参考片段已随项目提供，克隆仓库即可直接构建，无需额外下载内容资源</li>
+        <li>模型与内容分离：内容随包，语音模型按需下载</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card tree-box"><b>lifeGrouth/</b>
+├── src/                     前端（main.ts · app.ts · api.ts · styles.css）
+├── public/charts/           17 张研读图表
+├── src-tauri/               Rust 后端（db.rs · tts.rs · lib.rs · resources/ · icons/ · tauri.conf.json）
+├── docs/                    本文档 · screenshots/ · tts-samples/
+├── release/                 LifeGrouth_0.1.0_amd64.deb
+└── README.md / package.json / vite.config.ts / tsconfig.json</div>
+</section>
+
+<!-- ================= 开发构建 ================= -->
+<section id="build">
+  <div class="sec-kicker">BUILD · 开发与构建</div>
+  <h2 class="sec-title">几条命令，从源码到安装包</h2>
+  <p class="sec-sub">本机 Linux 环境已完整验证；Windows 与 Android 使用同一套代码，仅需各自的打包工具链。</p>
+  <div class="grid-2">
+    <div class="card feat prose">
+      <h3>准备与预览</h3>
+      <pre><code># 1. 安装前端依赖
+npm install
+
+# 2a. 浏览器预览（不需要 Tauri，使用 dev-data/ 的离线数据）
+npm run dev            # http://127.0.0.1:1420
+
+# 2b. 桌面应用（Linux 需先装 Tauri 系统依赖）
+sudo apt install libwebkit2gtk-4.1-dev build-essential \\
+  curl wget file libxdo-dev libssl-dev \\
+  libayatana-appindicator3-dev librsvg2-dev
+npx tauri dev</code></pre>
+    </div>
+    <div class="card feat prose">
+      <h3>打包发布</h3>
+      <pre><code># 生成 release 二进制与 deb 安装包
+npx tauri build --bundles deb
+# 产物：
+#   src-tauri/target/release/bundle/deb/LifeGrouth_0.1.0_amd64.deb
+# 成品副本位于 release/
+
+# 若构建机下载 sherpa-onnx 静态库失败（代理/受限网络），
+# 可手动下载归档并指定目录：
+SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \\
+  npx tauri build --bundles deb</code></pre>
+    </div>
+  </div>
+  <div class="table-wrap" style="margin-top:14px">
+    <table>
+      <thead><tr><th>环境变量</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>LIFEGROUTH_TTS_MODEL_DIR</code></td><td>指定已解压的语音模型目录，跳过界面下载（含 encoder / decoder / tokens / lexicon / vocos_24khz.onnx）</td></tr>
+        <tr><td><code>LIFEGROUTH_DB</code></td><td>指定内容数据库路径</td></tr>
+        <tr><td><code>SHERPA_ONNX_ARCHIVE_DIR</code></td><td>构建时提供 sherpa-onnx 预编译静态库归档目录</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note" style="margin-top:14px">
+    <b>语音模型下载地址</b>（首次点「朗读」时应用自动下载至 <code>~/.local/share/org.lifegrouth.app/models/zipvoice/</code>）：<br>
+    · <code>sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2</code>（约 109MB）<br>
+    · <code>vocos_24khz.onnx</code>（约 54MB）<br>
+    两者均来自 k2-fsa/sherpa-onnx 的公开模型发布页。Android 打包与锁屏/后台播放控制列入后续计划。
+  </div>
+</section>
+
+<!-- ================= 界面预览 ================= -->
+<section id="screenshots">
+  <div class="sec-kicker">GALLERY · 界面预览</div>
+  <h2 class="sec-title">简洁好看，用起来顺手</h2>
+  <p class="sec-sub">点击任意图片可放大查看。</p>
+
+  <div class="subhead">桌面应用 · 实机截图</div>
+  <div class="shots" id="shots-app"></div>
+
+  <div class="subhead">界面原型 · 桌面端</div>
+  <div class="shots" id="shots-design-d"></div>
+
+  <div class="subhead">界面原型 · 移动端</div>
+  <div class="shots" id="shots-design-m"></div>
+</section>
+
+<!-- ================= 路线图 ================= -->
+<section id="roadmap">
+  <div class="sec-kicker">ROADMAP · 后续计划</div>
+  <h2 class="sec-title">已经完成，与接下来要做的</h2>
+  <div class="grid-2">
+    <div class="card feat prose">
+      <h3>已完成（v0.1.0）</h3>
+      <ul>
+        <li>全量内容库（63 卷 / 1,984 篇 / 简繁双版）与 17 张研读图表</li>
+        <li>书库、阅读、搜索、书签、图表灯箱、设置、三主题、简繁切换</li>
+        <li>离线朗读：ZipVoice 克隆 Mat-020 音色、逐句高亮、自动连播、模型管理</li>
+        <li>Linux 桌面打包（deb）；Rust 单元测试 5 项；桌面实机验证</li>
+      </ul>
+    </div>
+    <div class="card feat prose">
+      <h3>下一步</h3>
+      <ul>
+        <li>Windows 打包（GitHub Actions 或 Windows 构建机）与 Android APK（命令行 SDK + NDK）</li>
+        <li>Android 锁屏 / 通知栏控制与后台朗读（前台服务 + MediaSession）</li>
+        <li>搜索升级 FTS5 索引；书签 / 笔记导出；模型下载镜像配置</li>
+        <li>低配设备轻量音色（Kokoro / Matcha）与更多参考音色</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="footer-in">
+    <span class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A26C42"/><stop offset="1" stop-color="#7A4D2A"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#lg2)"/><circle cx="20" cy="13.2" r="3" fill="#FBE9CC"/><path d="M9.2 19.4c3.7-1.3 7.2-1 10.8 1.2 3.6-2.2 7.1-2.5 10.8-1.2v10.4c-3.7-1.2-7.2-.9-10.8 1.3-3.6-2.2-7.1-2.5-10.8-1.3z" fill="#FBF1E2"/><path d="M20 20.6v10.4" stroke="#B98A62" stroke-width="1.2"/></svg> 生命长进 · LifeGrouth</span>
+    <span class="sp"></span>
+    <span>愿更多人认识真理，深刻理解圣经，生命获得属灵长进。</span>
+    <span>·</span>
+    <span>仅供内部传阅与个人学习，版权归权利人所有</span>
+  </div>
+</footer>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="图片预览">
+  <div class="lb-top"><span id="lb-cap"></span><span class="sp"></span><button id="lb-prev" title="上一张 (←)">‹</button><button id="lb-next" title="下一张 (→)">›</button><button id="lb-close" title="关闭 (Esc)">✕</button></div>
+  <div class="lb-stage"><img id="lb-img" alt=""></div>
+</div>
+
+<script>
+(function(){
+  var BASE = 'screenshots/';
+  var groups = {
+    'shots-app': [
+      ['app/22-app-library.png','桌面应用 · 书库首页','生命长进 · 书架收录《生命读经》，继续阅读一键续读'],
+      ['app/19-app-window.png','桌面应用 · 阅读页','书库 / 目录树 / 正文 / 纲目四栏'],
+      ['app/20-app-reader-tts.png','桌面应用 · 离线朗读','逐句高亮 + 底部播放条（ZipVoice 仿 Mat-020 音色）'],
+      ['app/21-app-settings.png','桌面应用 · 设置','外观 / 阅读 / 语言与显示 / 朗读 / 数据 / 关于']
+    ],
+    'shots-design-d': [
+      ['design/01-desktop-library.png','书库首页','继续阅读 · 研读图表 · 旧约 / 新约'],
+      ['design/02-desktop-reader.png','阅读页','内嵌纲目 · 进度条 · 右栏本篇纲目'],
+      ['design/03-desktop-reader-chart.png','内嵌图表','正文中的图表引用直接呈现，可点击放大'],
+      ['design/04-desktop-search.png','全文搜索','上下文高亮 · 命中计数 · 简繁互通'],
+      ['design/05-desktop-maps.png','研读图表','17 张结构图'],
+      ['design/06-desktop-lightbox.png','图表灯箱','滚轮缩放 · 拖拽平移 · 翻页'],
+      ['design/07-desktop-settings.png','设置','外观 / 阅读 / 语言与显示'],
+      ['design/08-desktop-bookmarks.png','书签','出处 · 纲目 · 摘录 · 跳转'],
+      ['design/09-desktop-tts.png','朗读中','纸黄色逐句高亮'],
+      ['design/10-desktop-settings-tts.png','朗读设置','语速 · 自动连播 · 语音模型']
+    ],
+    'shots-design-m': [
+      ['design/11-mobile-library.png','移动端 · 书库','继续阅读卡片与书卷网格'],
+      ['design/12-mobile-reader.png','移动端 · 阅读页','沉浸阅读，顶栏精简'],
+      ['design/13-mobile-toc-sheet.png','移动端 · 纲目抽屉','含 A− / A+ 字号调节'],
+      ['design/14-mobile-search.png','移动端 · 搜索',''],
+      ['design/15-mobile-settings.png','移动端 · 设置',''],
+      ['design/16-mobile-maps.png','移动端 · 研读图表',''],
+      ['design/17-mobile-bookmarks.png','移动端 · 书签',''],
+      ['design/18-mobile-tts.png','移动端 · 朗读','底部播放条位于安全区上方']
+    ]
+  };
+  var all = [];
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  Object.keys(groups).forEach(function(gid){
+    var el = document.getElementById(gid); if(!el) return;
+    var html = '';
+    groups[gid].forEach(function(item){
+      var src = BASE + item[0];
+      var idx = all.length; all.push({src:src, cap:item[1]});
+      var portrait = gid === 'shots-design-m' ? ' portrait' : '';
+      html += '<button class="card shot'+portrait+'" data-i="'+idx+'" title="点击放大">' +
+        '<div class="ph"><img loading="lazy" src="'+src+'" alt="'+esc(item[1])+'"></div>' +
+        '<div class="cap">'+esc(item[1])+(item[2] ? '<small>'+esc(item[2])+'</small>' : '')+'</div></button>';
+    });
+    el.innerHTML = html;
+  });
+  var lb = document.getElementById('lb'), lbImg = document.getElementById('lb-img'), lbCap = document.getElementById('lb-cap');
+  var cur = 0;
+  function show(i){
+    cur = (i + all.length) % all.length;
+    lbImg.src = all[cur].src; lbImg.alt = all[cur].cap;
+    lbCap.textContent = all[cur].cap + '  (' + (cur+1) + ' / ' + all.length + ')';
+    lb.classList.add('open');
+  }
+  function close(){ lb.classList.remove('open'); }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('.shot') : null;
+    if (b) { show(Number(b.dataset.i)); return; }
+    if (e.target === lb || e.target.classList.contains('lb-stage')) close();
+  });
+  document.getElementById('lb-close').addEventListener('click', close);
+  document.getElementById('lb-prev').addEventListener('click', function(){ show(cur-1); });
+  document.getElementById('lb-next').addEventListener('click', function(){ show(cur+1); });
+  document.addEventListener('keydown', function(e){
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') show(cur-1);
+    else if (e.key === 'ArrowRight') show(cur+1);
+  });
+})();
+</script>
+</body>
+</html>
