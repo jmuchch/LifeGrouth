@@ -9,6 +9,10 @@ pub struct DbState {
     pub db: Mutex<rusqlite::Connection>,
 }
 
+/// Android 上 APK 资源不是普通文件路径，内容库直接编进原生库，首次启动写入应用数据目录
+#[cfg(target_os = "android")]
+const EMBEDDED_DB: &[u8] = include_bytes!("../resources/lifestudy.db");
+
 fn resolve_db(app: &AppHandle) -> Result<PathBuf, String> {
     if let Ok(p) = std::env::var("LIFEGROUTH_DB") {
         if !p.is_empty() {
@@ -21,6 +25,19 @@ fn resolve_db(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| format!("无法确定应用数据目录: {e}"))?;
     std::fs::create_dir_all(&data_dir).ok();
     let dst = data_dir.join("lifestudy.db");
+    #[cfg(target_os = "android")]
+    {
+        let need_write = match std::fs::metadata(&dst) {
+            Ok(m) => m.len() != EMBEDDED_DB.len() as u64,
+            Err(_) => true,
+        };
+        if need_write {
+            std::fs::write(&dst, EMBEDDED_DB).map_err(|e| format!("释放内容数据库失败: {e}"))?;
+        }
+        return Ok(dst);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
     if dst.exists() {
         return Ok(dst);
     }
@@ -38,6 +55,7 @@ fn resolve_db(app: &AppHandle) -> Result<PathBuf, String> {
         }
     }
     Err("找不到内容数据库 lifestudy.db".into())
+    }
 }
 
 #[tauri::command]

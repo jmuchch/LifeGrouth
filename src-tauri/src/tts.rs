@@ -10,8 +10,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
-const ZIP_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2";
-const VOCOS_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx";
+const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/";
+const ZIP_PATH: &str = "tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2";
+const VOCOS_PATH: &str = "vocoder-models/vocos_24khz.onnx";
+const ZIP_MIN_BYTES: u64 = 80 * 1024 * 1024;
+const VOCOS_MIN_BYTES: u64 = 30 * 1024 * 1024;
+/// 下载源（按顺序尝试）：官方 GitHub → 公共加速镜像；可用环境变量 LIFEGROUTH_TTS_MIRROR 追加/指定前缀镜像
+const MIRROR_PREFIXES: &[(&str, &str)] = &[
+    ("官方 GitHub", ""),
+    ("gh-proxy.com 镜像", "https://gh-proxy.com/"),
+    ("ghproxy.net 镜像", "https://ghproxy.net/"),
+];
 const REF_WAV: &[u8] = include_bytes!("../resources/voices/mat020-ref-clip.wav");
 const REF_TEXT: &str = include_str!("../resources/voices/mat020-ref-clip.txt");
 
@@ -175,19 +184,34 @@ fn emit_progress(app: &AppHandle, stage: &str, file: &str, received: u64, total:
     );
 }
 
-fn download_file(
+/// 生成某个文件的所有候选下载地址（第一个为自定义镜像，若已设置环境变量）
+fn source_urls(path: &str) -> Vec<(String, String)> {
+    let full = format!("{RELEASE_BASE}{path}");
+    let mut out = Vec::new();
+    if let Ok(m) = std::env::var("LIFEGROUTH_TTS_MIRROR") {
+        let m = m.trim();
+        if !m.is_empty() {
+            let prefix = if m.ends_with('/') { m.to_string() } else { format!("{m}/") };
+            out.push(("自定义镜像".to_string(), format!("{prefix}{full}")));
+        }
+    }
+    for (name, prefix) in MIRROR_PREFIXES {
+        out.push((name.to_string(), format!("{prefix}{full}")));
+    }
+    out
+}
+
+fn try_download(
     app: &AppHandle,
     url: &str,
     dest_tmp: &Path,
-    stage: &str,
     file_label: &str,
-) -> Result<(), String> {
-    if let Some(parent) = dest_tmp.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let resp = ureq::get(url)
-        .call()
-        .map_err(|e| format!("下载失败({file_label}): {e}"))?;
+) -> Result<u64, String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(20))
+        .timeout_read(std::time::Duration::from_secs(60))
+        .build();
+    let resp = agent.get(url).call().map_err(|e| format!("{e}"))?;
     let total: u64 = resp
         .header("content-length")
         .and_then(|s| s.parse().ok())
@@ -197,7 +221,7 @@ fn download_file(
     let mut buf = vec![0u8; 128 * 1024];
     let mut received: u64 = 0;
     let mut last_emit: u64 = 0;
-    emit_progress(app, stage, file_label, 0, total);
+    emit_progress(app, "download", file_label, 0, total);
     loop {
         let n = reader.read(&mut buf).map_err(|e| format!("读取下载数据失败: {e}"))?;
         if n == 0 {
@@ -207,11 +231,48 @@ fn download_file(
         received += n as u64;
         if received - last_emit >= 256 * 1024 {
             last_emit = received;
-            emit_progress(app, stage, file_label, received, total);
+            emit_progress(app, "download", file_label, received, total);
         }
     }
-    emit_progress(app, stage, file_label, received, total.max(received));
-    Ok(())
+    if total > 0 && received != total {
+        return Err(format!("连接中断：{received}/{total} 字节"));
+    }
+    emit_progress(app, "download", file_label, received, total.max(received));
+    Ok(received)
+}
+
+/// 依次尝试多个下载源，失败自动切换下一个
+fn download_file(
+    app: &AppHandle,
+    path: &str,
+    dest_tmp: &Path,
+    file_label: &str,
+    min_bytes: u64,
+) -> Result<(), String> {
+    if let Some(parent) = dest_tmp.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let urls = source_urls(path);
+    let mut errors: Vec<String> = Vec::new();
+    for (i, (name, url)) in urls.iter().enumerate() {
+        let _ = fs::remove_file(dest_tmp);
+        emit_progress(app, "retry", name, 0, 0);
+        match try_download(app, url, dest_tmp, file_label) {
+            Ok(received) if received >= min_bytes => return Ok(()),
+            Ok(received) => {
+                errors.push(format!("{name} 文件不完整（{received} 字节）"));
+                let _ = fs::remove_file(dest_tmp);
+            }
+            Err(e) => {
+                errors.push(format!("{name}：{e}"));
+                let _ = fs::remove_file(dest_tmp);
+            }
+        }
+        if i + 1 < urls.len() {
+            emit_progress(app, "fallback", name, 0, 0);
+        }
+    }
+    Err(format!("{file_label} 所有下载源均失败（{}）", errors.join("；")))
 }
 
 fn extract_archive(archive: &Path, dest: &Path) -> Result<(), String> {
@@ -256,12 +317,12 @@ pub async fn tts_download_model(app: AppHandle, state: tauri::State<'_, TtsState
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let archive_tmp = dir.join("zipvoice.tar.bz2.part");
-        download_file(&app2, ZIP_URL, &archive_tmp, "download", "语音模型 (109MB)", )?;
+        download_file(&app2, ZIP_PATH, &archive_tmp, "语音模型 (109MB)", ZIP_MIN_BYTES)?;
         emit_progress(&app2, "extract", "语音模型", 0, 0);
         extract_archive(&archive_tmp, &dir)?;
         let _ = fs::remove_file(&archive_tmp);
         let vocos_tmp = dir.join("vocos_24khz.onnx.part");
-        download_file(&app2, VOCOS_URL, &vocos_tmp, "download", "声码器 (54MB)")?;
+        download_file(&app2, VOCOS_PATH, &vocos_tmp, "声码器 (54MB)", VOCOS_MIN_BYTES)?;
         fs::rename(&vocos_tmp, dir.join("vocos_24khz.onnx")).map_err(|e| e.to_string())?;
         if !is_installed(&dir) {
             return Err("语音模型解压后不完整".into());

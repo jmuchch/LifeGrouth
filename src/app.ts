@@ -879,7 +879,7 @@ function modalHtml(): string {
   const pct = m.total > 0 ? Math.min(100, Math.round(m.received / m.total * 100)) : 0;
   let body = '', actions = '';
   if (m.stage === 'prompt') {
-    body = '<p class="modal-text">离线朗读使用 <b>ZipVoice 中文语音模型</b>（仿 Mat-020 音色），全程离线、不需要联网。<br>首次使用需要下载约 <b>163MB</b> 的语音模型（模型 109MB + 声码器 54MB），下载后可随时在「设置」中删除。</p>';
+    body = '<p class="modal-text">离线朗读使用 <b>ZipVoice 中文语音模型</b>（仿 Mat-020 音色），全程离线、不需要联网。<br>首次使用需要下载约 <b>163MB</b> 的语音模型（模型 109MB + 声码器 54MB），下载后可随时在「设置」中删除。<br>下载会自动尝试官方源与多个备用镜像，失败时自动切换。</p>';
     actions = '<button class="btn" data-action="model-close">暂不下载</button><button class="btn btn-primary" data-action="model-download">' + icon('download', 16) + '下载语音模型</button>';
   } else if (m.stage === 'error') {
     body = '<p class="modal-text">下载失败：' + esc(m.error) + '<br>请检查网络连接后重试。</p>';
@@ -1393,6 +1393,14 @@ function onDownloadEvent(p: api.DownloadProgress): void {
     const pc = p.total > 0 ? Math.min(100, Math.round((p.received / p.total) * 100)) : 0;
     if (bar && p.total > 0) bar.style.width = pc + '%';
     if (txt && p.total > 0) txt.textContent = p.file + ' · ' + (p.received / 1048576).toFixed(1) + ' / ' + (p.total / 1048576).toFixed(1) + ' MB（' + pc + '%）';
+  } else if (p.stage === 'retry') {
+    state.modelModal.stage = 'downloading';
+    if (bar) bar.style.width = '0%';
+    if (txt) txt.textContent = '正在连接下载源：' + p.file + ' …';
+  } else if (p.stage === 'fallback') {
+    state.modelModal.stage = 'downloading';
+    if (bar) bar.style.width = '0%';
+    if (txt) txt.textContent = p.file + ' 下载失败，正在切换备用源…';
   } else if (p.stage === 'extract') {
     state.modelModal.stage = 'extracting';
     if (bar) bar.style.width = '100%';

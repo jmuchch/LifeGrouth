@@ -69,6 +69,28 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
   - https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2
   - https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx
 - `LIFEGROUTH_DB` 可指定内容数据库路径。
+- **多源下载**：应用下载语音模型时会依次尝试 官方 GitHub → `gh-proxy.com` → `ghproxy.net`，失败自动切换；也可用 `LIFEGROUTH_TTS_MIRROR` 指定自定义加速前缀（例如 `https://gh-proxy.com/`，会拼在完整 GitHub 地址之前）。
+
+### Android 构建（Linux 命令行，无需 Android Studio）
+
+需要：JDK 17、Android SDK（platform-tools、platforms;android-36、build-tools;36.0.0）、NDK 28.2、Rust 的 Android 目标。
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export ANDROID_HOME=$HOME/Android/Sdk
+export NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358
+export PATH=$HOME/.cargo/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH
+rustup target add aarch64-linux-android
+
+npx tauri android init                        # 只需一次，生成 src-tauri/gen/android
+# sherpa-onnx 的 Android 原生库会自动下载；若网络失败可预置归档：
+#   https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2
+SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives npx tauri android build --debug --apk --target aarch64
+# 产物：src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk
+adb install -r src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk
+```
+
+Android 版把内容库直接编进原生库，首次启动写入应用数据目录；正式发布 APK 需按 Tauri 文档配置自己的签名 keystore。
 
 ### 构建常见问题
 

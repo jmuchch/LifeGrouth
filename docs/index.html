@@ -424,7 +424,7 @@ footer{border-top:1px solid var(--border-soft);padding:30px 22px 46px;color:var(
       <tbody>
         <tr><td><b>首选引擎</b></td><td>sherpa-onnx 统一运行时（Rust 绑定，支持 Linux / Windows / Android），模型按需下载、可替换</td></tr>
         <tr><td><b>默认音色</b></td><td><b>ZipVoice 零样本克隆</b>（<code>zipvoice-distill-int8-zh-en-emilia</code> + <code>vocos_24khz</code> 声码器，Apache-2.0）：随应用内置 8.2 秒参考片段与文本，克隆结果与参考音的说话人相似度 0.83–0.88（参考音自身片段间为 0.86–0.88），音色基本就是同一个声音；以后想换音色只需替换这一小段参考音频</td></tr>
-        <tr><td><b>体积</b></td><td>模型压缩包约 109MB + 声码器约 54MB ≈ <b>下载约 163MB、解压约 200MB</b>；安装包本身不增大，首次点击「朗读」时下载，支持后台进行</td></tr>
+        <tr><td><b>体积</b></td><td>模型压缩包约 109MB + 声码器约 54MB ≈ <b>下载约 163MB、解压约 200MB</b>；安装包本身不增大，首次点击「朗读」时下载，支持后台进行；<b>多源自动切换</b>（官方 GitHub → gh-proxy.com → ghproxy.net，可用 <code>LIFEGROUTH_TTS_MIRROR</code> 自定义）</td></tr>
         <tr><td><b>性能（本机 x86_64、4 线程 CPU）</b></td><td>加载约 1 秒；整段合成 RTF 0.82–1.0；按句流水线播放：首句约 2 秒，后续合成速度约等于播放速度，可连续读完一篇</td></tr>
         <tr><td><b>轻量备选</b></td><td>Kokoro v1.1-zh int8（约 140MB，100 个中文音色，24kHz），适合低配设备或想要其它音色时使用；系统自带语音机械感重，不作为默认方案</td></tr>
         <tr><td><b>读音校正</b></td><td>圣经专名与常见神学词汇、多音字通过用户词典校准；数字、日期、经节号由规则表处理；模型不支持的引号、括号等在送合成前自动清理</td></tr>
@@ -555,7 +555,8 @@ SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \\
       <tbody>
         <tr><td><code>LIFEGROUTH_TTS_MODEL_DIR</code></td><td>指定已解压的语音模型目录，跳过界面下载（含 encoder / decoder / tokens / lexicon / vocos_24khz.onnx）</td></tr>
         <tr><td><code>LIFEGROUTH_DB</code></td><td>指定内容数据库路径</td></tr>
-        <tr><td><code>SHERPA_ONNX_ARCHIVE_DIR</code></td><td>构建时提供 sherpa-onnx 预编译静态库归档目录</td></tr>
+        <tr><td><code>SHERPA_ONNX_ARCHIVE_DIR</code></td><td>构建时提供 sherpa-onnx 预编译库归档目录</td></tr>
+        <tr><td><code>LIFEGROUTH_TTS_MIRROR</code></td><td>语音模型下载的自定义加速前缀，例如 <code>https://gh-proxy.com/</code></td></tr>
       </tbody>
     </table>
   </div>
