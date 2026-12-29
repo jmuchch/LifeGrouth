@@ -156,7 +156,7 @@ const state: any = {
   ttsAutoNext: saved.ttsAutoNext !== false,
   // 默认使用 Piper「超文」男声（体积小、语速正常）；旧版（v2 及以前）引擎选择统一迁移到超文
   ttsEngine: saved.ttsEngineVer === 3 && TTS_ENGINES[saved.ttsEngine] ? saved.ttsEngine : 'piper',
-  appVersion: '0.5.2',
+  appVersion: '0.5.3',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
@@ -733,6 +733,25 @@ function afterReaderRender(): void {
       requestAnimationFrame(() => { const max = sc.scrollHeight - sc.clientHeight; sc.scrollTop = state.progress.pct * max; onReaderScroll(); });
     } else { sc.scrollTop = 0; onReaderScroll(); }
   }
+  // 左右滑动切换上一篇 / 下一篇（单指横向快速滑动；双指、长按、选中文字时不触发）
+  let swX = 0, swY = 0, swT = 0, swTrack = false;
+  sc.addEventListener('touchstart', (e: TouchEvent) => {
+    if (e.touches.length !== 1) { swTrack = false; return; }
+    const t = e.touches[0];
+    swX = t.clientX; swY = t.clientY; swT = Date.now(); swTrack = true;
+  }, { passive: true });
+  sc.addEventListener('touchcancel', () => { swTrack = false; }, { passive: true });
+  sc.addEventListener('touchend', (e: TouchEvent) => {
+    if (!swTrack) return;
+    swTrack = false;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - swX, dy = t.clientY - swY, dt = Date.now() - swT;
+    if (dt > 800 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    stepChapter(dx < 0 ? 1 : -1);
+  }, { passive: true });
   updateBookmarkBtn();
   if (ttsAutostartPending) { ttsAutostartPending = false; startTts(0); }
 }
