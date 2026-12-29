@@ -141,6 +141,7 @@ const TTS_ENGINES: any = {
   },
 };
 function engineInfo(): any { return TTS_ENGINES[state.ttsEngine] || TTS_ENGINES.piper; }
+// （Windows 端默认引擎由 init 中的 appPlatform 决定）
 function load(): any {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -154,9 +155,10 @@ const state: any = {
   syncSearch: saved.syncSearch !== false,
   ttsRate: saved.ttsRate || 1,
   ttsAutoNext: saved.ttsAutoNext !== false,
-  // 默认使用 Piper「超文」男声（体积小、语速正常）；旧版（v2 及以前）引擎选择统一迁移到超文
+  // 默认使用 Piper「超文」男声（Windows 上默认高保真克隆，见 init 按平台调整）
   ttsEngine: saved.ttsEngineVer === 3 && TTS_ENGINES[saved.ttsEngine] ? saved.ttsEngine : 'piper',
-  appVersion: '0.5.3',
+  ttsEngineChosen: saved.ttsEngineVer === 3 && !!TTS_ENGINES[saved.ttsEngine],
+  appVersion: '0.2.0',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
@@ -631,6 +633,7 @@ function renderReader(bi: number, ch: number): string {
   h += '<div class="reader-bar">' +
     '<button class="icon-btn rb-back" data-action="go" data-hash="#/book/' + bi + '" title="返回书卷">' + icon('arrowLeft', 20) + '</button>' +
     '<button class="icon-btn rb-home" data-action="go" data-hash="#/library" title="回到主页" aria-label="回到主页">' + icon('home', 20) + '</button>' +
+    '<div class="crumb-m"><span class="crumb-m-book">' + esc(book.name) + '</span><span class="crumb-m-ch">第' + esc(meta.num) + '篇</span></div>' +
     '<div class="crumb"><span class="crumb-book">' + esc(book.name) + '</span><span class="crumb-sep">/</span><span class="crumb-ch">第' + esc(meta.num) + '篇 · ' + esc(meta.title) + '</span></div>' +
     '<div class="bar-spacer"></div>' +
     '<div class="fs-ctl hide-m"><button data-action="font-dec" title="缩小字号 (−)">A−</button><span class="fs-val">' + state.fontSize + '</span><button data-action="font-inc" title="放大字号 (+)">A+</button></div>' +
@@ -1903,6 +1906,13 @@ window.addEventListener('hashchange', () => { handleRoute(); });
     toast('加载书库失败：' + (e && e.message ? e.message : e));
   }
   if (api.isTauri) {
+    // 未主动选择过引擎时：Windows 默认「高保真克隆」(ZipVoice)，其他平台默认「超文」(Piper)
+    if (!state.ttsEngineChosen) {
+      try {
+        const plat = await api.appPlatform();
+        state.ttsEngine = plat === 'windows' ? 'clone' : 'piper';
+      } catch (e) { /* 保持默认 */ }
+    }
     api.ttsStatus(state.ttsEngine).then((st) => {
       state.ttsInstalled = st.installed;
       if (state.route.name === 'settings') render();

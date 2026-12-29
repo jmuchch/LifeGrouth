@@ -1,0 +1,52 @@
+name: Build Windows (NSIS)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: windows-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+
+      - name: Prepare sherpa-onnx prebuilt archive
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "sherpa_archives"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $file = Join-Path $dir "sherpa-onnx-v2.0.4-win-x64-static-MT-Release-lib.tar.bz2"
+          Invoke-WebRequest -Uri "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-static-MT-Release-lib.tar.bz2" -OutFile $file
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build Windows NSIS installer
+        env:
+          SHERPA_ONNX_ARCHIVE_DIR: ${{ runner.temp }}\sherpa_archives
+          CARGO_BUILD_JOBS: "3"
+        run: npx tauri build --bundles nsis
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LifeGrouth-windows-nsis
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

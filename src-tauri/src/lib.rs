@@ -61,6 +61,11 @@ fn resolve_db(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
+fn app_platform() -> String {
+    std::env::consts::OS.to_string()
+}
+
+#[tauri::command]
 fn get_library(state: State<'_, DbState>, lang: String) -> Result<db::Library, String> {
     let conn = state.db.lock().map_err(|_| "数据库锁失败".to_string())?;
     db::get_library(&conn, &lang)
@@ -99,6 +104,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            app_platform,
             get_library,
             get_chapter,
             search,

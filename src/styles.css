@@ -433,6 +433,7 @@ img { max-width: 100%; display: block; }
   position: relative;
   z-index: 3;
 }
+.crumb-m { display: none; }
 .crumb { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 14px; }
 .crumb-book { color: var(--text-2); }
 .crumb-sep { color: var(--text-3); }
@@ -1096,8 +1097,11 @@ img { max-width: 100%; display: block; }
   .reader-bar .fs-ctl, .reader-bar .hide-m { display: none; }
   .reader-bar .rb-back, .reader-bar .rb-home { display: inline-grid !important; }
   .reader-bar .icon-btn { width: 36px; }
-  /* 手机端顶栏不显示书卷/篇章标题，只保留操作按钮，避免与右侧按钮挤在一起 */
+  /* 手机端顶栏只显示「书卷 + 第N篇」，不显示篇章题目 */
   .reader-bar .crumb { display: none; }
+  .crumb-m { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-left: 2px; }
+  .crumb-m-book { font-size: 12.5px; color: var(--text-3); white-space: nowrap; flex: none; }
+  .crumb-m-ch { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .article { padding: 26px 22px 70px; }
   .art-head { margin-bottom: 24px; padding-bottom: 18px; }
   .art-title { font-size: 25px; margin-bottom: 10px; }

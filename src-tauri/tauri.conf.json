@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "LifeGrouth",
-  "version": "0.5.3",
+  "version": "0.2.0",
   "identifier": "org.lifegrouth.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -26,8 +26,33 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
-    "resources": ["resources/lifestudy.db", "resources/voices/*"]
+    "targets": [
+      "deb",
+      "appimage",
+      "nsis",
+      "msi"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/lifestudy.db",
+      "resources/voices/*"
+    ],
+    "android": {
+      "versionCode": 6000
+    },
+    "windows": {
+      "nsis": {
+        "languages": [
+          "SimpChinese"
+        ],
+        "installMode": "currentUser"
+      }
+    }
   }
 }

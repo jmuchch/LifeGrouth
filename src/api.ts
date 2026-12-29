@@ -155,6 +155,11 @@ export async function onTtsDownload(cb: (p: DownloadProgress) => void): Promise<
   return listen<DownloadProgress>('tts-download', (e) => cb(e.payload));
 }
 
+export async function appPlatform(): Promise<string> {
+  if (!isTauri) return 'web';
+  return invoke('app_platform');
+}
+
 export async function appVersion(): Promise<string> {
   if (!isTauri) return '0.0.0';
   return invoke('app_version');
