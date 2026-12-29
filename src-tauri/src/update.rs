@@ -79,38 +79,60 @@ fn platform_asset(m: &Manifest) -> Option<AssetDef> {
     }
 }
 
+fn fetch_one(src: &download::Source) -> Result<Manifest, String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(4))
+        .timeout_read(Duration::from_secs(6))
+        .timeout(Duration::from_secs(8))
+        .build();
+    let resp = agent.get(&src.url).call().map_err(|e| format!("{e}"))?;
+    let mut body = String::new();
+    resp.into_reader()
+        .take(256 * 1024)
+        .read_to_string(&mut body)
+        .map_err(|e| format!("{e}"))?;
+    serde_json::from_str::<Manifest>(&body).map_err(|e| format!("清单格式错误（{e}）"))
+}
+
+/// 并发向所有源拉取更新清单，取版本号最高的那份（避免某个镜像缓存了旧清单）
 fn fetch_manifest() -> Result<Manifest, String> {
     let custom = std::env::var("LIFEGROUTH_UPDATE_MIRROR").ok();
     let sources = download::candidates(UPDATE_MANIFEST_URL, custom);
+    let results: Vec<(String, Result<Manifest, String>)> = std::thread::scope(|s| {
+        let handles: Vec<_> = sources
+            .iter()
+            .map(|src| {
+                let name = src.name.clone();
+                let h = s.spawn(move || fetch_one(src).map(|m| (name, m)));
+                h
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| match h.join() {
+                Ok(Ok((name, m))) => (name, Ok(m)),
+                Ok(Err(e)) => (String::new(), Err(e)),
+                Err(_) => (String::new(), Err("线程异常".to_string())),
+            })
+            .collect()
+    });
     let mut errors: Vec<String> = Vec::new();
-    for src in sources {
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(6))
-            .timeout_read(Duration::from_secs(8))
-            .timeout(Duration::from_secs(12))
-            .build();
-        let body = match agent.get(&src.url).call() {
-            Ok(resp) => {
-                let mut s = String::new();
-                match resp.into_reader().take(256 * 1024).read_to_string(&mut s) {
-                    Ok(_) => s,
-                    Err(e) => {
-                        errors.push(format!("{}：{e}", src.name));
-                        continue;
-                    }
+    let mut best: Option<Manifest> = None;
+    for (i, (_name, res)) in results.into_iter().enumerate() {
+        match res {
+            Ok(m) => {
+                let newer = match &best {
+                    None => true,
+                    Some(b) => cmp_version(&m.version, &b.version) == std::cmp::Ordering::Greater,
+                };
+                if newer {
+                    best = Some(m);
                 }
             }
-            Err(e) => {
-                errors.push(format!("{}：{e}", src.name));
-                continue;
-            }
-        };
-        match serde_json::from_str::<Manifest>(&body) {
-            Ok(m) => return Ok(m),
-            Err(e) => errors.push(format!("{}：清单格式错误（{e}）", src.name)),
+            Err(e) => errors.push(format!("{}：{e}", sources[i].name)),
         }
     }
-    Err(format!("检查更新失败（{}）", errors.join("；")))
+    best.ok_or_else(|| format!("检查更新失败（{}）", errors.join("；")))
 }
 
 #[tauri::command]
