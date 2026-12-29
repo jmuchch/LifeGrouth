@@ -118,6 +118,22 @@ function chapterData(bi: number, ch: number): api.ChapterData | null {
 
 /* ---------------- 状态与持久化 ---------------- */
 const LS_KEY = 'lifegrouth_v1';
+const LS_SKIP_UPDATE = 'lifegrouth_skip_update';
+const TTS_ENGINES: any = {
+  fast: {
+    name: '轻快（推荐）', short: 'Matcha',
+    size: '约 76MB',
+    desc: 'Matcha 中文女声模型：体积小、合成快，普通手机也能流畅朗读；清晰自然，非克隆音色',
+    prompt: '离线朗读使用 <b>Matcha 中文语音模型</b>（Baker 中文女声），全程离线、不需要联网。<br>首次使用需要下载约 <b>76MB</b> 的语音模型（模型 72MB + 声码器 4MB），下载后可随时在「设置」中删除。<br>下载前会自动测速，优先使用可用的加速镜像，失败时自动切换。',
+  },
+  clone: {
+    name: '高保真克隆', short: 'ZipVoice',
+    size: '约 163MB',
+    desc: 'ZipVoice 离线语音模型，音色仿 Mat-020；体积较大、合成较慢，适合电脑或高性能手机',
+    prompt: '离线朗读使用 <b>ZipVoice 中文语音模型</b>（仿 Mat-020 音色），全程离线、不需要联网。<br>首次使用需要下载约 <b>163MB</b> 的语音模型（模型 109MB + 声码器 54MB），下载后可随时在「设置」中删除。<br>下载前会自动测速，优先使用可用的加速镜像，失败时自动切换。',
+  },
+};
+function engineInfo(): any { return TTS_ENGINES[state.ttsEngine] || TTS_ENGINES.fast; }
 function load(): any {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -131,6 +147,10 @@ const state: any = {
   syncSearch: saved.syncSearch !== false,
   ttsRate: saved.ttsRate || 1,
   ttsAutoNext: saved.ttsAutoNext !== false,
+  ttsEngine: saved.ttsEngine === 'clone' ? 'clone' : 'fast',
+  appVersion: '0.2.0',
+  updateChecking: false,
+  updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
   progress: saved.progress || null,
   route: { name: 'library' } as any,
@@ -152,7 +172,7 @@ function save(): void {
     localStorage.setItem(LS_KEY, JSON.stringify({
       theme: state.theme, fontSize: state.fontSize, font: state.font,
       lineHeight: state.lineHeight, lang: state.lang, syncSearch: state.syncSearch,
-      ttsRate: state.ttsRate, ttsAutoNext: state.ttsAutoNext,
+      ttsRate: state.ttsRate, ttsAutoNext: state.ttsAutoNext, ttsEngine: state.ttsEngine,
       bookmarks: state.bookmarks, progress: state.progress,
     }));
   } catch (e) { /* 忽略 */ }
@@ -889,7 +909,7 @@ function modalHtml(): string {
   const pct = m.total > 0 ? Math.min(100, Math.round(m.received / m.total * 100)) : 0;
   let body = '', actions = '';
   if (m.stage === 'prompt') {
-    body = '<p class="modal-text">离线朗读使用 <b>ZipVoice 中文语音模型</b>（仿 Mat-020 音色），全程离线、不需要联网。<br>首次使用需要下载约 <b>163MB</b> 的语音模型（模型 109MB + 声码器 54MB），下载后可随时在「设置」中删除。<br>下载会自动尝试官方源与多个备用镜像，失败时自动切换。</p>';
+    body = '<p class="modal-text">' + engineInfo().prompt + '</p>';
     actions = '<button class="btn" data-action="model-close">暂不下载</button><button class="btn btn-primary" data-action="model-download">' + icon('download', 16) + '下载语音模型</button>';
   } else if (m.stage === 'error') {
     body = '<p class="modal-text">下载失败：' + esc(m.error) + '<br>请检查网络连接后重试。</p>';
@@ -906,8 +926,30 @@ function modalHtml(): string {
   }
   return '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="下载中文语音模型"><h3 class="modal-title">下载中文语音模型</h3>' + body + '<div class="modal-actions">' + actions + '</div></div></div>';
 }
+function updateModalHtml(): string {
+  const u = state.updateModal; const info = u.info;
+  const pct = u.total > 0 ? Math.min(100, Math.round(u.received / u.total * 100)) : 0;
+  const sizeTxt = (info.size / 1048576).toFixed(1) + ' MB';
+  let body = '', actions = '';
+  if (u.stage === 'prompt') {
+    body = '<p class="modal-text">当前版本 <b>v' + esc(info.current) + '</b>，可用新版本 <b>v' + esc(info.version) + '</b>（' + sizeTxt + '）。</p>' +
+      (info.notes && info.notes.length ? '<ul class="upd-notes">' + info.notes.map((n: string) => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '');
+    actions = '<button class="btn" data-action="update-skip">跳过此版本</button><button class="btn" data-action="update-close">稍后</button><button class="btn btn-primary" data-action="update-download">' + icon('download', 16) + '立即更新</button>';
+  } else if (u.stage === 'downloading') {
+    body = '<div class="dl-bar"><i id="upd-progress" style="width:' + pct + '%"></i></div><div class="dl-text" id="upd-text">' + esc(u.file || '准备下载…') + (u.total > 0 ? ' · ' + (u.received / 1048576).toFixed(1) + ' / ' + (u.total / 1048576).toFixed(1) + ' MB（' + pct + '%）' : '') + '</div>';
+    actions = '<button class="btn" data-action="update-close">后台下载</button>';
+  } else if (u.stage === 'done') {
+    body = '<p class="modal-text">' + esc(u.message || '更新包已下载完成。') + '</p>';
+    actions = '<button class="btn btn-primary" data-action="update-close">完成</button>';
+  } else {
+    body = '<p class="modal-text">更新失败：' + esc(u.error) + '</p>';
+    actions = '<button class="btn" data-action="update-close">关闭</button><button class="btn btn-primary" data-action="update-download">重试</button>';
+  }
+  return '<div class="modal-backdrop" data-action="update-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="软件更新"><h3 class="modal-title">' + (u.stage === 'prompt' ? '发现新版本 v' + esc(info.version) : '软件更新') + '</h3>' + body + '<div class="modal-actions">' + actions + '</div></div></div>';
+}
 function renderOverlay(): void {
   if (state.lightbox) { overlay.innerHTML = lightboxHtml(); bindLbDrag(); }
+  else if (state.updateModal) { overlay.innerHTML = updateModalHtml(); }
   else if (state.modelModal) { overlay.innerHTML = modalHtml(); }
   else if (state.sheet) { overlay.innerHTML = sheetHtml(); }
   else overlay.innerHTML = '';
@@ -1010,19 +1052,22 @@ function renderSettings(): string {
 
   // 朗读
   const inst = state.ttsInstalled;
+  const eng = engineInfo();
   let engineRight = '';
   if (!api.isTauri) engineRight = '<span class="chip" style="pointer-events:none">浏览器演示</span>';
   else if (inst === true) engineRight = '<span class="chip set-chip-ok" style="pointer-events:none">' + icon('check', 14) + '已安装</span><button class="btn btn-sm" data-action="model-remove">删除模型</button>';
-  else if (inst === false) engineRight = '<button class="btn btn-sm btn-primary" data-action="model-prompt">' + icon('download', 14) + '下载模型（约 163MB）</button>';
+  else if (inst === false) engineRight = '<button class="btn btn-sm btn-primary" data-action="model-prompt">' + icon('download', 14) + '下载模型（' + eng.size + '）</button>';
   else engineRight = '<span class="chip" style="pointer-events:none">检测中…</span>';
   h += '<div class="set-group"><div class="set-group-title">朗读</div><div class="set-card">' +
+    '<div class="set-row"><div class="set-label"><div class="set-name">朗读引擎</div><div class="set-desc">' + esc(eng.desc) + '</div></div>' +
+      '<div class="seg"><button class="' + (state.ttsEngine === 'fast' ? 'on' : '') + '" data-action="set-tts-engine" data-val="fast">轻快</button><button class="' + (state.ttsEngine === 'clone' ? 'on' : '') + '" data-action="set-tts-engine" data-val="clone">高保真克隆</button></div></div>' +
     '<div class="set-row"><div class="set-label"><div class="set-name">语速</div><div class="set-desc">朗读语速（播放端变速，保持音高），也可在播放条上快速切换</div></div>' +
       '<div class="seg">' + [['0.8', '慢'], ['1', '正常'], ['1.25', '快']].map((p) => {
         return '<button class="' + (Number(state.ttsRate) === Number(p[0]) ? 'on' : '') + '" data-action="set-tts-rate" data-val="' + p[0] + '">' + p[1] + '</button>';
       }).join('') + '</div></div>' +
     '<div class="set-row"><div class="set-label"><div class="set-name">自动连播下一篇</div><div class="set-desc">本篇读完后自动翻到下一篇，从开头继续朗读</div></div>' +
       '<label class="switch"><input type="checkbox" data-action="toggle-tts-next"' + (state.ttsAutoNext ? ' checked' : '') + '><span class="track"></span></label></div>' +
-    '<div class="set-row"><div class="set-label"><div class="set-name">语音模型</div><div class="set-desc">ZipVoice 离线语音模型，音色仿 Mat-020；不内置任何音频文件，模型仅在首次使用时按需下载</div></div>' +
+    '<div class="set-row"><div class="set-label"><div class="set-name">语音模型</div><div class="set-desc">' + esc(eng.short) + ' 离线语音模型（' + esc(eng.size) + '）；不内置任何音频文件，模型仅在首次使用时按需下载</div></div>' +
       '<div style="display:flex;align-items:center;gap:8px;flex:none">' + engineRight + '</div></div>' +
   '</div></div>';
 
@@ -1034,8 +1079,16 @@ function renderSettings(): string {
 
   // 关于
   h += '<div class="set-group"><div class="set-group-title">关于</div><div class="set-card about-card">' +
-    '<div class="about-row"><div class="about-logo">' + LOGO_SVG + '</div><div><div class="about-name">生命长进</div><div class="about-ver">版本 0.1.0 · Tauri 2 + Rust</div></div></div>' +
+    '<div class="about-row"><div class="about-logo">' + LOGO_SVG + '</div><div><div class="about-name">生命长进</div><div class="about-ver">版本 ' + esc(state.appVersion) + ' · Tauri 2 + Rust</div></div></div>' +
     '<p class="about-note">LifeGrouth（生命长进）是一个离线阅读与朗读应用，书架收录《生命读经》新旧约 63 卷，共 ' + fmtNum(D.meta.messages) + ' 篇，含纲领、图表与全文。<br>仅供内部传阅，不上架、不公开发布。<br>正文与图表的相关权利归其权利人所有。</p>' +
+  '</div></div>';
+
+  const updRight = !api.isTauri ? ''
+    : (state.updateChecking ? '<span class="chip" style="pointer-events:none">检查中…</span>'
+      : '<button class="btn btn-sm" data-action="update-check">' + icon('reset', 14) + '检查更新</button>');
+  h += '<div class="set-group"><div class="set-group-title">更新</div><div class="set-card">' +
+    '<div class="set-row"><div class="set-label"><div class="set-name">检查更新</div><div class="set-desc">从 GitHub Releases 获取最新安装包（自动测速优选镜像下载）</div></div>' +
+      '<div style="display:flex;align-items:center;gap:8px;flex:none">' + updRight + '</div></div>' +
   '</div></div>';
 
   h += '</div></div>';
@@ -1130,7 +1183,7 @@ function fetchSentenceBuffer(i: number): Promise<AudioBuffer> {
   if (TTS.fetching.has(i)) return TTS.fetching.get(i);
   const el = TTS.sentences[i];
   const text = el ? el.textContent || '' : '';
-  const p: Promise<AudioBuffer> = api.ttsSpeak(text)
+  const p: Promise<AudioBuffer> = api.ttsSpeak(text, state.ttsEngine)
     .then((ab) => nativeCtx().decodeAudioData(ab))
     .then((buf) => { TTS.buffers.set(i, buf); TTS.fetching.delete(i); return buf; })
     .catch((err) => { TTS.fetching.delete(i); throw err; });
@@ -1186,7 +1239,7 @@ function nativeStart(startIdx: number | null): void {
   const sc = $('#reader-scroll');
   if (!sc) return;
   if (state.ttsInstalled === null) {
-    api.ttsStatus().then((st) => {
+    api.ttsStatus(state.ttsEngine).then((st) => {
       state.ttsInstalled = st.installed;
       if (st.installed) nativeStart(startIdx);
       else openModelModal(startIdx);
@@ -1398,7 +1451,10 @@ function onDownloadEvent(p: api.DownloadProgress): void {
   if (!state.modelModal || state.modelModal.stage === 'prompt' || state.modelModal.stage === 'error') return;
   const bar = $('#dl-progress') as HTMLElement | null;
   const txt = $('#dl-text');
-  if (p.stage === 'download') {
+  if (p.stage === 'probe') {
+    state.modelModal.stage = 'downloading';
+    if (txt) txt.textContent = '正在测速选择最快的下载源…';
+  } else if (p.stage === 'download') {
     state.modelModal.stage = 'downloading'; state.modelModal.file = '正在下载：' + p.file;
     state.modelModal.received = p.received; state.modelModal.total = p.total;
     const pc = p.total > 0 ? Math.min(100, Math.round((p.received / p.total) * 100)) : 0;
@@ -1428,8 +1484,9 @@ async function startModelDownload(): Promise<void> {
     if (!modelUnlisten) modelUnlisten = await api.onTtsDownload(onDownloadEvent);
   } catch (e) { /* ignore */ }
   try {
-    await api.ttsDownloadModel();
-    state.ttsInstalled = true;
+    const eng = state.ttsEngine;
+    await api.ttsDownloadModel(eng);
+    if (state.ttsEngine === eng) state.ttsInstalled = true;
     state.modelModal = null;
     renderOverlay();
     toast('语音模型已就绪');
@@ -1438,9 +1495,78 @@ async function startModelDownload(): Promise<void> {
     if (state.route.name === 'settings') render();
   } catch (e: any) {
     const msg = e && typeof e === 'object' && 'message' in e ? e.message : String(e);
-    try { state.ttsInstalled = (await api.ttsStatus()).installed; } catch (err) { /* ignore */ }
+    try { state.ttsInstalled = (await api.ttsStatus(state.ttsEngine)).installed; } catch (err) { /* ignore */ }
     state.modelModal = { stage: 'error', file: '', received: 0, total: 0, error: msg };
     renderOverlay();
+  }
+}
+
+/* ---------- 应用更新 ---------- */
+let updateUnlisten: any = null;
+async function checkForUpdate(auto: boolean): Promise<void> {
+  if (!api.isTauri || state.updateChecking) return;
+  state.updateChecking = true;
+  if (state.route.name === 'settings') render();
+  try {
+    const info = await api.checkUpdate();
+    if (!info) { if (!auto) toast('已是最新版本'); return; }
+    let skip = '';
+    try { skip = localStorage.getItem(LS_SKIP_UPDATE) || ''; } catch (e) { /* ignore */ }
+    if (auto && skip === info.version) return;
+    state.updateModal = { stage: 'prompt', info, file: '', received: 0, total: 0, error: '', message: '' };
+    renderOverlay();
+  } catch (e: any) {
+    const msg = e && typeof e === 'object' && 'message' in e ? e.message : String(e);
+    if (!auto) toast('检查更新失败：' + msg);
+  } finally {
+    state.updateChecking = false;
+    if (state.route.name === 'settings') render();
+  }
+}
+function onUpdateEvent(p: api.DownloadProgress): void {
+  const u = state.updateModal;
+  if (!u || u.stage !== 'downloading') return;
+  const bar = $('#upd-progress') as HTMLElement | null;
+  const txt = $('#upd-text');
+  if (p.stage === 'probe') {
+    if (txt) txt.textContent = '正在测速选择最快的下载源…';
+  } else if (p.stage === 'download') {
+    u.received = p.received; u.total = p.total; u.file = '正在下载：' + p.file;
+    const pc = p.total > 0 ? Math.min(100, Math.round((p.received / p.total) * 100)) : 0;
+    if (bar && p.total > 0) bar.style.width = pc + '%';
+    if (txt && p.total > 0) txt.textContent = p.file + ' · ' + (p.received / 1048576).toFixed(1) + ' / ' + (p.total / 1048576).toFixed(1) + ' MB（' + pc + '%）';
+  } else if (p.stage === 'retry') {
+    if (bar) bar.style.width = '0%';
+    if (txt) txt.textContent = '正在连接下载源：' + p.file + ' …';
+  } else if (p.stage === 'fallback') {
+    if (bar) bar.style.width = '0%';
+    if (txt) txt.textContent = p.file + ' 下载失败，正在切换备用源…';
+  }
+}
+async function startUpdateDownload(): Promise<void> {
+  const u = state.updateModal;
+  if (!u || !u.info) return;
+  const info = u.info;
+  u.stage = 'downloading'; u.file = '准备下载…'; u.received = 0; u.total = 0; u.error = ''; u.message = '';
+  renderOverlay();
+  try { if (!updateUnlisten) updateUnlisten = await api.onUpdateProgress(onUpdateEvent); } catch (e) { /* ignore */ }
+  try {
+    const path = await api.downloadUpdate(info);
+    const bridge = (window as any).LifeGrouthInsets;
+    const isAndroid = bridge && typeof bridge.installApk === 'function';
+    u.stage = 'done';
+    if (isAndroid) {
+      const ok = !!bridge.installApk(path);
+      u.message = ok
+        ? '安装包已下载并校验通过，正在打开系统安装界面，请按提示完成安装（如提示「允许安装未知应用」请选择允许）。'
+        : '安装包已下载到：' + path + '，但无法自动打开安装界面，请在文件管理器中手动安装。';
+    } else {
+      u.message = '新版本已下载到：' + path + '，请关闭应用后手动安装。';
+    }
+    renderOverlay();
+  } catch (e: any) {
+    const msg = e && typeof e === 'object' && 'message' in e ? e.message : String(e);
+    u.stage = 'error'; u.error = msg; renderOverlay();
   }
 }
 
@@ -1566,9 +1692,31 @@ document.addEventListener('click', async (e) => {
     case 'model-download': startModelDownload(); break;
     case 'model-close': state.modelModal = null; renderOverlay(); break;
     case 'modal-backdrop': if (e.target === el) { state.modelModal = null; renderOverlay(); } break;
+    case 'set-tts-engine': {
+      const v = el.dataset.val === 'clone' ? 'clone' : 'fast';
+      if (v === state.ttsEngine) break;
+      if (TTS.active) stopTts(true);
+      state.ttsEngine = v; state.ttsInstalled = null; save(); render();
+      api.ttsStatus(v).then((st) => {
+        if (state.ttsEngine === v) { state.ttsInstalled = st.installed; if (state.route.name === 'settings') render(); }
+      }).catch(() => {
+        if (state.ttsEngine === v) { state.ttsInstalled = false; if (state.route.name === 'settings') render(); }
+      });
+      break;
+    }
+    case 'update-check': checkForUpdate(false); break;
+    case 'update-download': startUpdateDownload(); break;
+    case 'update-close': state.updateModal = null; renderOverlay(); break;
+    case 'update-backdrop': if (e.target === el) { state.updateModal = null; renderOverlay(); } break;
+    case 'update-skip': {
+      const info = state.updateModal && state.updateModal.info;
+      if (info) { try { localStorage.setItem(LS_SKIP_UPDATE, info.version); } catch (err) { /* ignore */ } }
+      state.updateModal = null; renderOverlay(); toast('已跳过此版本');
+      break;
+    }
     case 'model-remove': {
       try {
-        await api.ttsRemoveModel();
+        await api.ttsRemoveModel(state.ttsEngine);
         state.ttsInstalled = false;
         if (TTSEmptySafe()) { /* ignore */ }
         render();
@@ -1622,6 +1770,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (typing) return;
   if (e.key === 'Escape') {
+    if (state.updateModal) { state.updateModal = null; renderOverlay(); return; }
     if (state.modelModal) { state.modelModal = null; renderOverlay(); return; }
     if (state.sheet) { state.sheet = false; renderOverlay(); return; }
   }
@@ -1652,10 +1801,12 @@ window.addEventListener('hashchange', () => { handleRoute(); });
     toast('加载书库失败：' + (e && e.message ? e.message : e));
   }
   if (api.isTauri) {
-    api.ttsStatus().then((st) => {
+    api.ttsStatus(state.ttsEngine).then((st) => {
       state.ttsInstalled = st.installed;
       if (state.route.name === 'settings') render();
     }).catch(() => { state.ttsInstalled = false; });
+    api.appVersion().then((v) => { if (v) { state.appVersion = v; if (state.route.name === 'settings') render(); } }).catch(() => {});
+    setTimeout(() => { checkForUpdate(true); }, 2000);
   }
   await handleRoute();
 })();

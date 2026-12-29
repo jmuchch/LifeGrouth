@@ -1,6 +1,6 @@
 [package]
 name = "lifegrouth"
-version = "0.1.0"
+version = "0.2.0"
 description = "LifeGrouth（生命长进）· 离线阅读与朗读应用"
 authors = ["LifeGrouth"]
 edition = "2021"
@@ -20,6 +20,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 sherpa-onnx = "2.0.4"
 hound = "3.5"
 ureq = "2"
+sha2 = "0.11"
 bzip2 = "0.4"
 tar = "0.4"
 

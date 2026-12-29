@@ -7,7 +7,8 @@ export interface ContentRow { s: number; f: string; x: string; }
 export interface ChapterData { outline: OutlineRow[]; content: ContentRow[]; }
 export interface SearchHit { bi: number; b: string; ch: number; s: number; title: string; snip: string; embedded: boolean; }
 export interface SearchResult { total: number; results: SearchHit[]; }
-export interface TtsStatus { installed: boolean; downloading: boolean; loaded: boolean; model_dir: string; }
+export interface TtsStatus { engine: string; installed: boolean; downloading: boolean; loaded: boolean; model_dir: string; }
+export interface UpdateInfo { version: string; current: string; notes: string[]; file: string; sha256: string; size: number; }
 export interface DownloadProgress { stage: string; file: string; received: number; total: number; }
 
 export const isTauri = typeof (window as any).__TAURI_INTERNALS__ !== 'undefined';
@@ -128,21 +129,21 @@ export async function search(lang: string, q: string, sync: boolean): Promise<Se
   return devSearch(lang, q, sync);
 }
 
-export async function ttsStatus(): Promise<TtsStatus> {
-  if (!isTauri) return { installed: false, downloading: false, loaded: false, model_dir: '' };
-  return invoke('tts_status');
+export async function ttsStatus(engine: string): Promise<TtsStatus> {
+  if (!isTauri) return { engine, installed: false, downloading: false, loaded: false, model_dir: '' };
+  return invoke('tts_status', { engine });
 }
 
-export async function ttsDownloadModel(): Promise<void> {
-  await invoke('tts_download_model');
+export async function ttsDownloadModel(engine: string): Promise<void> {
+  await invoke('tts_download_model', { engine });
 }
 
-export async function ttsRemoveModel(): Promise<void> {
-  await invoke('tts_remove_model');
+export async function ttsRemoveModel(engine: string): Promise<void> {
+  await invoke('tts_remove_model', { engine });
 }
 
-export async function ttsSpeak(text: string): Promise<ArrayBuffer> {
-  const res = await invoke('tts_speak', { text });
+export async function ttsSpeak(text: string, engine: string): Promise<ArrayBuffer> {
+  const res = await invoke('tts_speak', { text, engine });
   if (res instanceof ArrayBuffer) return res;
   if (ArrayBuffer.isView(res)) return (res as Uint8Array).slice().buffer as ArrayBuffer;
   // 兜底：数字数组
@@ -152,6 +153,27 @@ export async function ttsSpeak(text: string): Promise<ArrayBuffer> {
 export async function onTtsDownload(cb: (p: DownloadProgress) => void): Promise<() => void> {
   const { listen } = await import('@tauri-apps/api/event');
   return listen<DownloadProgress>('tts-download', (e) => cb(e.payload));
+}
+
+export async function appVersion(): Promise<string> {
+  if (!isTauri) return '0.0.0';
+  return invoke('app_version');
+}
+
+export async function checkUpdate(): Promise<UpdateInfo | null> {
+  if (!isTauri) return null;
+  return invoke('check_update');
+}
+
+export async function downloadUpdate(info: UpdateInfo): Promise<string> {
+  return invoke('download_update', {
+    version: info.version, file: info.file, sha256: info.sha256, size: info.size,
+  });
+}
+
+export async function onUpdateProgress(cb: (p: DownloadProgress) => void): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<DownloadProgress>('update-progress', (e) => cb(e.payload));
 }
 
 export { sleep };

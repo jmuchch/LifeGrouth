@@ -1,26 +1,58 @@
+use crate::download;
 use serde::Serialize;
 use sherpa_onnx::{
-    GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsModelConfig,
-    OfflineTtsZipvoiceModelConfig,
+    GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsMatchaModelConfig,
+    OfflineTtsModelConfig, OfflineTtsZipvoiceModelConfig,
 };
 use std::fs;
-use std::io::{self, Cursor, Read, Write};
+use std::io::{self, Cursor};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/";
+// 轻量快速（Matcha 中文女声）：模型约 72MB + 声码器约 4MB，手机上也很快
+const MATCHA_PATH: &str = "tts-models/matcha-icefall-zh-baker.tar.bz2";
+const HIFIGAN_PATH: &str = "vocoder-models/hifigan_v2.onnx";
+const MATCHA_MIN_BYTES: u64 = 60 * 1024 * 1024;
+const HIFIGAN_MIN_BYTES: u64 = 2 * 1024 * 1024;
+// 高保真克隆（ZipVoice，仿 Mat-020 音色）：模型约 109MB + 声码器约 54MB，速度较慢
 const ZIP_PATH: &str = "tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2";
 const VOCOS_PATH: &str = "vocoder-models/vocos_24khz.onnx";
 const ZIP_MIN_BYTES: u64 = 80 * 1024 * 1024;
 const VOCOS_MIN_BYTES: u64 = 30 * 1024 * 1024;
-/// 下载源（按顺序尝试）：官方 GitHub → 公共加速镜像；可用环境变量 LIFEGROUTH_TTS_MIRROR 追加/指定前缀镜像
-const MIRROR_PREFIXES: &[(&str, &str)] = &[
-    ("官方 GitHub", ""),
-    ("gh-proxy.com 镜像", "https://gh-proxy.com/"),
-    ("ghproxy.net 镜像", "https://ghproxy.net/"),
-];
+
+/// 离线朗读引擎
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Engine {
+    /// Matcha（Baker 中文女声），体积小、速度快，默认
+    Fast,
+    /// ZipVoice 零样本克隆（仿 Mat-020 音色），体积大、速度慢
+    Clone,
+}
+
+impl Engine {
+    fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "" | "fast" => Ok(Engine::Fast),
+            "clone" | "zipvoice" => Ok(Engine::Clone),
+            other => Err(format!("未知语音引擎: {other}")),
+        }
+    }
+    fn dir_name(self) -> &'static str {
+        match self {
+            Engine::Fast => "matcha",
+            Engine::Clone => "zipvoice",
+        }
+    }
+    fn id(self) -> &'static str {
+        match self {
+            Engine::Fast => "fast",
+            Engine::Clone => "clone",
+        }
+    }
+}
 const REF_WAV: &[u8] = include_bytes!("../resources/voices/mat020-ref-clip.wav");
 const REF_TEXT: &str = include_str!("../resources/voices/mat020-ref-clip.txt");
 
@@ -29,7 +61,7 @@ pub struct TtsState {
 }
 
 pub struct TtsInner {
-    model: Mutex<Option<OfflineTts>>,
+    model: Mutex<Option<(Engine, OfflineTts)>>,
     downloading: AtomicBool,
 }
 
@@ -46,6 +78,7 @@ impl TtsState {
 
 #[derive(Serialize, Clone)]
 pub struct TtsStatus {
+    pub engine: String,
     pub installed: bool,
     pub downloading: bool,
     pub loaded: bool,
@@ -60,28 +93,41 @@ pub struct DownloadProgress {
     pub total: u64,
 }
 
-pub fn model_dir(app: &AppHandle) -> PathBuf {
-    if let Ok(d) = std::env::var("LIFEGROUTH_TTS_MODEL_DIR") {
-        if !d.is_empty() {
-            return PathBuf::from(d);
+pub fn model_dir(app: &AppHandle, engine: Engine) -> PathBuf {
+    // 兼容旧环境变量：指定模型目录时仅对 ZipVoice 克隆引擎生效
+    if engine == Engine::Clone {
+        if let Ok(d) = std::env::var("LIFEGROUTH_TTS_MODEL_DIR") {
+            if !d.is_empty() {
+                return PathBuf::from(d);
+            }
         }
     }
     app.path()
         .app_data_dir()
-        .map(|d| d.join("models").join("zipvoice"))
-        .unwrap_or_else(|_| PathBuf::from("models/zipvoice"))
+        .map(|d| d.join("models").join(engine.dir_name()))
+        .unwrap_or_else(|_| PathBuf::from("models").join(engine.dir_name()))
 }
 
-fn is_installed(dir: &Path) -> bool {
-    [
-        "encoder.int8.onnx",
-        "decoder.int8.onnx",
-        "tokens.txt",
-        "lexicon.txt",
-        "vocos_24khz.onnx",
-    ]
-    .iter()
-    .all(|f| dir.join(f).exists())
+fn is_installed(dir: &Path, engine: Engine) -> bool {
+    let files: &[&str] = match engine {
+        Engine::Fast => &[
+            "model-steps-3.onnx",
+            "hifigan_v2.onnx",
+            "lexicon.txt",
+            "tokens.txt",
+            "phone.fst",
+            "date.fst",
+            "number.fst",
+        ],
+        Engine::Clone => &[
+            "encoder.int8.onnx",
+            "decoder.int8.onnx",
+            "tokens.txt",
+            "lexicon.txt",
+            "vocos_24khz.onnx",
+        ],
+    };
+    files.iter().all(|f| dir.join(f).exists()) && (engine != Engine::Fast || dir.join("dict").is_dir())
 }
 
 fn ref_voice() -> &'static (Vec<f32>, i32, String) {
@@ -104,29 +150,51 @@ fn ref_voice() -> &'static (Vec<f32>, i32, String) {
     })
 }
 
-fn create_tts(dir: &Path) -> Option<OfflineTts> {
+fn create_tts(dir: &Path, engine: Engine) -> Option<OfflineTts> {
+    // 桌面 4 线程最优（8 线程反而更慢）；手机大小核同理
     let threads = std::thread::available_parallelism()
         .map(|n| n.get().min(4) as i32)
         .unwrap_or(4);
-    let cfg = OfflineTtsConfig {
-        model: OfflineTtsModelConfig {
-            zipvoice: OfflineTtsZipvoiceModelConfig {
-                tokens: Some(dir.join("tokens.txt").to_string_lossy().into_owned()),
-                encoder: Some(dir.join("encoder.int8.onnx").to_string_lossy().into_owned()),
-                decoder: Some(dir.join("decoder.int8.onnx").to_string_lossy().into_owned()),
-                vocoder: Some(dir.join("vocos_24khz.onnx").to_string_lossy().into_owned()),
-                data_dir: Some(dir.join("espeak-ng-data").to_string_lossy().into_owned()),
-                lexicon: Some(dir.join("lexicon.txt").to_string_lossy().into_owned()),
+    let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let mut model = OfflineTtsModelConfig {
+        num_threads: threads,
+        debug: false,
+        provider: Some("cpu".into()),
+        ..Default::default()
+    };
+    let mut rule_fsts: Option<String> = None;
+    match engine {
+        Engine::Fast => {
+            model.matcha = OfflineTtsMatchaModelConfig {
+                acoustic_model: Some(p("model-steps-3.onnx")),
+                vocoder: Some(p("hifigan_v2.onnx")),
+                lexicon: Some(p("lexicon.txt")),
+                tokens: Some(p("tokens.txt")),
+                dict_dir: Some(p("dict")),
+                noise_scale: 0.667,
+                length_scale: 1.0,
+                ..Default::default()
+            };
+            rule_fsts = Some(format!("{},{},{}", p("phone.fst"), p("date.fst"), p("number.fst")));
+        }
+        Engine::Clone => {
+            model.zipvoice = OfflineTtsZipvoiceModelConfig {
+                tokens: Some(p("tokens.txt")),
+                encoder: Some(p("encoder.int8.onnx")),
+                decoder: Some(p("decoder.int8.onnx")),
+                vocoder: Some(p("vocos_24khz.onnx")),
+                data_dir: Some(p("espeak-ng-data")),
+                lexicon: Some(p("lexicon.txt")),
                 feat_scale: 0.1,
                 t_shift: 0.5,
                 target_rms: 0.1,
                 guidance_scale: 1.0,
-            },
-            num_threads: threads,
-            debug: false,
-            provider: Some("cpu".into()),
-            ..Default::default()
-        },
+            };
+        }
+    }
+    let cfg = OfflineTtsConfig {
+        model,
+        rule_fsts,
         max_num_sentences: 1,
         ..Default::default()
     };
@@ -156,20 +224,22 @@ fn encode_wav(samples: &[f32], sample_rate: i32) -> Vec<u8> {
 }
 
 #[tauri::command]
-pub fn tts_status(app: AppHandle, state: tauri::State<'_, TtsState>) -> TtsStatus {
-    let dir = model_dir(&app);
+pub fn tts_status(app: AppHandle, state: tauri::State<'_, TtsState>, engine: String) -> Result<TtsStatus, String> {
+    let engine = Engine::parse(&engine)?;
+    let dir = model_dir(&app, engine);
     let loaded = state
         .inner
         .model
         .lock()
-        .map(|g| g.is_some())
+        .map(|g| g.as_ref().map(|(e, _)| *e == engine).unwrap_or(false))
         .unwrap_or(false);
-    TtsStatus {
-        installed: is_installed(&dir),
+    Ok(TtsStatus {
+        engine: engine.id().to_string(),
+        installed: is_installed(&dir, engine),
         downloading: state.inner.downloading.load(Ordering::SeqCst),
         loaded,
         model_dir: dir.to_string_lossy().into_owned(),
-    }
+    })
 }
 
 fn emit_progress(app: &AppHandle, stage: &str, file: &str, received: u64, total: u64) {
@@ -184,95 +254,21 @@ fn emit_progress(app: &AppHandle, stage: &str, file: &str, received: u64, total:
     );
 }
 
-/// 生成某个文件的所有候选下载地址（第一个为自定义镜像，若已设置环境变量）
-fn source_urls(path: &str) -> Vec<(String, String)> {
-    let full = format!("{RELEASE_BASE}{path}");
-    let mut out = Vec::new();
-    if let Ok(m) = std::env::var("LIFEGROUTH_TTS_MIRROR") {
-        let m = m.trim();
-        if !m.is_empty() {
-            let prefix = if m.ends_with('/') { m.to_string() } else { format!("{m}/") };
-            out.push(("自定义镜像".to_string(), format!("{prefix}{full}")));
-        }
-    }
-    for (name, prefix) in MIRROR_PREFIXES {
-        out.push((name.to_string(), format!("{prefix}{full}")));
-    }
-    out
-}
-
-fn try_download(
-    app: &AppHandle,
-    url: &str,
-    dest_tmp: &Path,
-    file_label: &str,
-) -> Result<u64, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(20))
-        .timeout_read(std::time::Duration::from_secs(60))
-        .build();
-    let resp = agent.get(url).call().map_err(|e| format!("{e}"))?;
-    let total: u64 = resp
-        .header("content-length")
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
-    let mut reader = resp.into_reader();
-    let mut out = fs::File::create(dest_tmp).map_err(|e| e.to_string())?;
-    let mut buf = vec![0u8; 128 * 1024];
-    let mut received: u64 = 0;
-    let mut last_emit: u64 = 0;
-    emit_progress(app, "download", file_label, 0, total);
-    loop {
-        let n = reader.read(&mut buf).map_err(|e| format!("读取下载数据失败: {e}"))?;
-        if n == 0 {
-            break;
-        }
-        out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-        received += n as u64;
-        if received - last_emit >= 256 * 1024 {
-            last_emit = received;
-            emit_progress(app, "download", file_label, received, total);
-        }
-    }
-    if total > 0 && received != total {
-        return Err(format!("连接中断：{received}/{total} 字节"));
-    }
-    emit_progress(app, "download", file_label, received, total.max(received));
-    Ok(received)
-}
-
-/// 依次尝试多个下载源，失败自动切换下一个
-fn download_file(
+/// 从 GitHub Releases 路径下载文件（多源测速 + 失败自动回退）
+fn download_github(
     app: &AppHandle,
     path: &str,
     dest_tmp: &Path,
     file_label: &str,
     min_bytes: u64,
-) -> Result<(), String> {
-    if let Some(parent) = dest_tmp.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let urls = source_urls(path);
-    let mut errors: Vec<String> = Vec::new();
-    for (i, (name, url)) in urls.iter().enumerate() {
-        let _ = fs::remove_file(dest_tmp);
-        emit_progress(app, "retry", name, 0, 0);
-        match try_download(app, url, dest_tmp, file_label) {
-            Ok(received) if received >= min_bytes => return Ok(()),
-            Ok(received) => {
-                errors.push(format!("{name} 文件不完整（{received} 字节）"));
-                let _ = fs::remove_file(dest_tmp);
-            }
-            Err(e) => {
-                errors.push(format!("{name}：{e}"));
-                let _ = fs::remove_file(dest_tmp);
-            }
-        }
-        if i + 1 < urls.len() {
-            emit_progress(app, "fallback", name, 0, 0);
-        }
-    }
-    Err(format!("{file_label} 所有下载源均失败（{}）", errors.join("；")))
+) -> Result<String, String> {
+    let full = format!("{RELEASE_BASE}{path}");
+    let custom = std::env::var("LIFEGROUTH_TTS_MIRROR").ok();
+    let sources = download::candidates(&full, custom);
+    let emit = |stage: &str, file: &str, received: u64, total: u64| {
+        emit_progress(app, stage, file, received, total)
+    };
+    download::download_file(&sources, dest_tmp, file_label, min_bytes, true, &emit)
 }
 
 fn extract_archive(archive: &Path, dest: &Path) -> Result<(), String> {
@@ -307,24 +303,43 @@ fn extract_archive(archive: &Path, dest: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn tts_download_model(app: AppHandle, state: tauri::State<'_, TtsState>) -> Result<(), String> {
+pub async fn tts_download_model(
+    app: AppHandle,
+    state: tauri::State<'_, TtsState>,
+    engine: String,
+) -> Result<(), String> {
+    let engine = Engine::parse(&engine)?;
     let inner = state.inner.clone();
     if inner.downloading.swap(true, Ordering::SeqCst) {
         return Err("语音模型正在下载中".into());
     }
-    let dir = model_dir(&app);
+    let dir = model_dir(&app, engine);
     let app2 = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let archive_tmp = dir.join("zipvoice.tar.bz2.part");
-        download_file(&app2, ZIP_PATH, &archive_tmp, "语音模型 (109MB)", ZIP_MIN_BYTES)?;
-        emit_progress(&app2, "extract", "语音模型", 0, 0);
-        extract_archive(&archive_tmp, &dir)?;
-        let _ = fs::remove_file(&archive_tmp);
-        let vocos_tmp = dir.join("vocos_24khz.onnx.part");
-        download_file(&app2, VOCOS_PATH, &vocos_tmp, "声码器 (54MB)", VOCOS_MIN_BYTES)?;
-        fs::rename(&vocos_tmp, dir.join("vocos_24khz.onnx")).map_err(|e| e.to_string())?;
-        if !is_installed(&dir) {
+        match engine {
+            Engine::Fast => {
+                let archive_tmp = dir.join("matcha.tar.bz2.part");
+                download_github(&app2, MATCHA_PATH, &archive_tmp, "语音模型 (72MB)", MATCHA_MIN_BYTES)?;
+                emit_progress(&app2, "extract", "语音模型", 0, 0);
+                extract_archive(&archive_tmp, &dir)?;
+                let _ = fs::remove_file(&archive_tmp);
+                let vocoder_tmp = dir.join("hifigan_v2.onnx.part");
+                download_github(&app2, HIFIGAN_PATH, &vocoder_tmp, "声码器 (4MB)", HIFIGAN_MIN_BYTES)?;
+                fs::rename(&vocoder_tmp, dir.join("hifigan_v2.onnx")).map_err(|e| e.to_string())?;
+            }
+            Engine::Clone => {
+                let archive_tmp = dir.join("zipvoice.tar.bz2.part");
+                download_github(&app2, ZIP_PATH, &archive_tmp, "语音模型 (109MB)", ZIP_MIN_BYTES)?;
+                emit_progress(&app2, "extract", "语音模型", 0, 0);
+                extract_archive(&archive_tmp, &dir)?;
+                let _ = fs::remove_file(&archive_tmp);
+                let vocos_tmp = dir.join("vocos_24khz.onnx.part");
+                download_github(&app2, VOCOS_PATH, &vocos_tmp, "声码器 (54MB)", VOCOS_MIN_BYTES)?;
+                fs::rename(&vocos_tmp, dir.join("vocos_24khz.onnx")).map_err(|e| e.to_string())?;
+            }
+        }
+        if !is_installed(&dir, engine) {
             return Err("语音模型解压后不完整".into());
         }
         emit_progress(&app2, "done", "", 1, 1);
@@ -340,13 +355,20 @@ pub async fn tts_download_model(app: AppHandle, state: tauri::State<'_, TtsState
 }
 
 #[tauri::command]
-pub async fn tts_remove_model(app: AppHandle, state: tauri::State<'_, TtsState>) -> Result<(), String> {
+pub async fn tts_remove_model(
+    app: AppHandle,
+    state: tauri::State<'_, TtsState>,
+    engine: String,
+) -> Result<(), String> {
+    let engine = Engine::parse(&engine)?;
     let inner = state.inner.clone();
-    let dir = model_dir(&app);
+    let dir = model_dir(&app, engine);
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         {
             let mut g = inner.model.lock().map_err(|_| "状态锁失败".to_string())?;
-            *g = None;
+            if g.as_ref().map(|(e, _)| *e == engine).unwrap_or(false) {
+                *g = None;
+            }
         }
         if dir.exists() {
             fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -374,32 +396,43 @@ pub async fn tts_speak(
     app: AppHandle,
     state: tauri::State<'_, TtsState>,
     text: String,
+    engine: String,
 ) -> Result<tauri::ipc::Response, String> {
+    let engine = Engine::parse(&engine)?;
     let inner = state.inner.clone();
-    let dir = model_dir(&app);
+    let dir = model_dir(&app, engine);
     let text = sanitize_for_tts(&text);
     if text.is_empty() {
         return Err("空文本".into());
     }
     let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
-        if !is_installed(&dir) {
+        if !is_installed(&dir, engine) {
             return Err("语音模型尚未下载".into());
         }
         let mut guard = inner.model.lock().map_err(|_| "语音引擎锁失败".to_string())?;
-        if guard.is_none() {
-            let tts = create_tts(&dir).ok_or_else(|| "初始化语音模型失败".to_string())?;
-            *guard = Some(tts);
+        if guard.as_ref().map(|(e, _)| *e != engine).unwrap_or(true) {
+            let tts = create_tts(&dir, engine).ok_or_else(|| "初始化语音模型失败".to_string())?;
+            *guard = Some((engine, tts));
         }
-        let tts = guard.as_ref().unwrap();
-        let (ref_samples, ref_sr, ref_text) = ref_voice();
-        let gcfg = GenerationConfig {
-            reference_audio: Some(ref_samples.clone()),
-            reference_sample_rate: *ref_sr,
-            reference_text: Some(ref_text.clone()),
-            num_steps: 4,
-            speed: 1.0,
-            silence_scale: 0.2,
-            ..Default::default()
+        let tts = &guard.as_ref().unwrap().1;
+        let gcfg = match engine {
+            Engine::Fast => GenerationConfig {
+                speed: 1.0,
+                silence_scale: 0.2,
+                ..Default::default()
+            },
+            Engine::Clone => {
+                let (ref_samples, ref_sr, ref_text) = ref_voice();
+                GenerationConfig {
+                    reference_audio: Some(ref_samples.clone()),
+                    reference_sample_rate: *ref_sr,
+                    reference_text: Some(ref_text.clone()),
+                    num_steps: 4,
+                    speed: 1.0,
+                    silence_scale: 0.2,
+                    ..Default::default()
+                }
+            }
         };
         let audio = tts
             .generate_with_config(&text, &gcfg, None::<fn(&[f32], f32) -> bool>)
@@ -424,7 +457,7 @@ mod tests {
     #[test]
     fn zipvoice_roundtrip() {
         let Ok(dir) = std::env::var("LIFEGROUTH_TEST_TTS_DIR") else { return; };
-        let tts = create_tts(Path::new(&dir)).expect("create tts");
+        let tts = create_tts(Path::new(&dir), Engine::Clone).expect("create tts");
         let (ref_samples, sr, ref_text) = ref_voice();
         let gcfg = GenerationConfig {
             reference_audio: Some(ref_samples.clone()),

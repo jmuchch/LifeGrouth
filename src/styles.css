@@ -1231,3 +1231,7 @@ img { max-width: 100%; display: block; }
 .tts-buffering .tts-play { opacity: .7; }
 .tts-bar.status-chip { pointer-events: none; }
 .set-chip-ok { color: var(--primary); border-color: var(--primary); background: var(--primary-softer); }
+
+/* 更新说明列表 */
+.upd-notes { margin: 0 0 14px; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--text-2); }
+.upd-notes li { margin: 2px 0; }

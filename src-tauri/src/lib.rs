@@ -1,5 +1,7 @@
 mod db;
+mod download;
 mod tts;
+mod update;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -94,7 +96,10 @@ pub fn run() {
             tts::tts_status,
             tts::tts_download_model,
             tts::tts_remove_model,
-            tts::tts_speak
+            tts::tts_speak,
+            update::app_version,
+            update::check_update,
+            update::download_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

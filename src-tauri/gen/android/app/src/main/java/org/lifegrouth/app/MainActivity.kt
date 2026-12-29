@@ -1,14 +1,18 @@
 package org.lifegrouth.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.Keep
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import java.io.File
 import java.util.Locale
 
 class MainActivity : TauriActivity() {
@@ -70,6 +74,29 @@ class MainActivity : TauriActivity() {
           isAppearanceLightStatusBars = !dark
           isAppearanceLightNavigationBars = !dark
         }
+      }
+    }
+
+    /** 调起系统安装器安装已下载的 APK（文件位于应用缓存目录，由 FileProvider 共享） */
+    @Keep
+    @JavascriptInterface
+    fun installApk(path: String): Boolean {
+      return try {
+        val file = File(path)
+        if (!file.exists()) return false
+        val uri: Uri = FileProvider.getUriForFile(
+          this@MainActivity,
+          "${this@MainActivity.packageName}.fileprovider",
+          file
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, "application/vnd.android.package-archive")
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runOnUiThread { startActivity(intent) }
+        true
+      } catch (e: Exception) {
+        false
       }
     }
   }

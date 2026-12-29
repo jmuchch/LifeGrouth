@@ -6,7 +6,7 @@
 技术栈：**Tauri 2 + Rust（rusqlite / sherpa-onnx）+ TypeScript + Vite（无前端框架）**。
 
 - 书架内容：《生命读经》新旧约 63 卷 · 1,984 篇 · 简体 / 繁体全文 · 47,546 条纲目 · 17 张研读图表（一切内容和资源均来自网络公开资料，经整理后使用）
-- 功能：书库 / 阅读（内嵌纲目、读经、诗歌、内嵌图表）/ 全文搜索（简繁互通）/ 书签 / 阅读进度 / 图表灯箱 / 主题与字号 / **离线朗读**（ZipVoice 克隆参考音色）
+- 功能：书库 / 阅读（内嵌纲目、读经、诗歌、内嵌图表）/ 全文搜索（简繁互通）/ 书签 / 阅读进度 / 图表灯箱 / 主题与字号 / **离线朗读**（轻快 Matcha 中文女声 或 高保真 ZipVoice 克隆音色）/ 自动更新
 - 目标平台：Linux（已跑通）、Windows、Android
 - 项目文档（HTML）：[`docs/index.html`](docs/index.html)（可直接用浏览器打开，或在 GitHub 仓库设置 GitHub Pages 指向 `/docs` 目录）
 
@@ -35,7 +35,9 @@
 │   └── charts/              17 张研读图表
 ├── src-tauri/               Rust 后端（Tauri 2）
 │   ├── src/db.rs            内容库查询（书卷、篇章、搜索）
-│   ├── src/tts.rs           朗读：ZipVoice 合成、模型下载/删除
+│   ├── src/tts.rs           朗读：Matcha / ZipVoice 双引擎、模型下载/删除
+│   ├── src/download.rs      多源下载：镜像优先 + 测速排序 + 自动回退
+│   ├── src/update.rs        自动更新：检查 update.json、下载校验安装包
 │   ├── resources/           内容库 lifestudy.db + 参考音色 voices/mat020-ref-clip.*
 │   ├── icons/               应用图标
 │   └── tauri.conf.json      应用配置（产品名 LifeGrouth，标识 org.lifegrouth.app）
@@ -74,16 +76,32 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 
 ### 朗读模型
 
-语音模型不随安装包分发。首次点击阅读页的「朗读」按钮时，应用会提示下载
-**ZipVoice 中文语音模型（约 163MB）** 到 `~/.local/share/org.lifegrouth.app/models/zipvoice/`。
-开发时可用环境变量跳过下载：
+语音模型不随安装包分发，在「设置 → 朗读 → 朗读引擎」中二选一，首次点击「朗读」时按需下载：
+- **轻快（默认，约 76MB）**：Matcha 中文女声（`matcha-icefall-zh-baker` + `hifigan_v2.onnx`），体积小、合成快（桌面 4 线程 RTF≈0.04），普通手机也能流畅朗读；模型训练数据（Baker）仅限非商业使用
+- **高保真克隆（约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音色更接近参考音，但合成较慢
 
-- `LIFEGROUTH_TTS_MODEL_DIR` 指向已解压的模型目录（含 `encoder.int8.onnx`、`decoder.int8.onnx`、`tokens.txt`、`lexicon.txt`、`vocos_24khz.onnx`）
-- 模型来源：
-  - https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2
-  - https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx
-- `LIFEGROUTH_DB` 可指定内容数据库路径。
-- **多源下载**：应用下载语音模型时会依次尝试 官方 GitHub → `gh-proxy.com` → `ghproxy.net`，失败自动切换；也可用 `LIFEGROUTH_TTS_MIRROR` 指定自定义加速前缀（例如 `https://gh-proxy.com/`，会拼在完整 GitHub 地址之前）。
+模型下载到应用数据目录 `models/matcha/` 或 `models/zipvoice/`（Linux：`~/.local/share/org.lifegrouth.app/`）。
+
+- **多源测速下载**（模型与自动更新共用）：同一 GitHub 地址会生成 自定义镜像（`LIFEGROUTH_TTS_MIRROR` / `LIFEGROUTH_UPDATE_MIRROR`）→ `gh-proxy.com` → `ghproxy.net` → `ghfast.top` → 官方 GitHub 候选，先并发小流量测速，按速度从快到慢依次下载，失败/不完整自动切换下一个源。
+- `LIFEGROUTH_TTS_MODEL_DIR` 可把 ZipVoice 克隆引擎指向已解压的模型目录（含 `encoder.int8.onnx`、`decoder.int8.onnx`、`tokens.txt`、`lexicon.txt`、`vocos_24khz.onnx`）；`LIFEGROUTH_DB` 可指定内容数据库路径。
+
+### 自动更新
+
+应用启动约 2 秒后自动检查更新，也可以在「设置 → 更新 → 检查更新」手动检查（可跳过指定版本）。更新清单为 Release 附件 `update.json`：
+
+```json
+{
+  "version": "0.2.0",
+  "notes": ["新增 ...", "修复 ..."],
+  "android": { "file": "LifeGrouth-0.2.0-arm64-release.apk", "size": 154704712, "sha256": "<hex>" },
+  "linux":   { "file": "LifeGrouth_0.2.0_amd64.deb", "size": 43884804, "sha256": "<hex>" }
+}
+```
+
+- 清单地址：`https://github.com/jmuchch/LifeGrouth/releases/latest/download/update.json`，读取时同样走镜像回退
+- 安装包地址：`https://github.com/jmuchch/LifeGrouth/releases/download/v{version}/{file}`，下载时测速选源，完成后校验 SHA-256
+- Android：下载后通过 FileProvider 调起系统安装界面（需允许「安装未知应用」）；桌面：下载到缓存目录后提示路径手动安装
+- 发布新版本时把 `update.json` 作为 Release 附件上传即可
 
 ### Android 构建（Linux 命令行，无需 Android Studio）
 
@@ -104,9 +122,9 @@ CARGO_BUILD_JOBS=3 SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \
 # 产物（通用未签名包）：src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 $ANDROID_HOME/build-tools/36.0.0/apksigner sign \
   --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey \
-  --out release/LifeGrouth-0.1.0-arm64-release.apk \
+  --out release/LifeGrouth-0.2.0-arm64-release.apk \
   src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
-adb install -r release/LifeGrouth-0.1.0-arm64-release.apk
+adb install -r release/LifeGrouth-0.2.0-arm64-release.apk
 ```
 
 - Android 版把内容库直接编进原生库，首次启动写入应用数据目录。
@@ -128,8 +146,9 @@ adb install -r release/LifeGrouth-0.1.0-arm64-release.apk
 
 ## 成品
 
-- Linux 安装包：`release/LifeGrouth_0.1.0_amd64.deb`（约 42MB，内含内容库与参考音色）
-- Android 安装包：`release/LifeGrouth-0.1.0-arm64-release.apk`（约 154MB，arm64-v8a，Android 7.0+）
+- Linux 安装包：`release/LifeGrouth_0.2.0_amd64.deb`（约 42MB，内含内容库与参考音色）
+- Android 安装包：`release/LifeGrouth-0.2.0-arm64-release.apk`（约 155MB，arm64-v8a，Android 7.0+）
+- 更新清单：`update.json`（随 Release 附件上传）
 
 `release/` 目录不提交进 git，发布时作为 **GitHub Release** 的附件上传。
 
