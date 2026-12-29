@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/";
+// MeloTTS 中英文（VITS 女声）：约 159MB，音质较好、速度较快（桌面 4 线程 RTF≈0.19），默认
+const MELO_PATH: &str = "tts-models/vits-melo-tts-zh_en.tar.bz2";
+const MELO_MIN_BYTES: u64 = 120 * 1024 * 1024;
 // 男声（AISHELL-3 多说话人 VITS）：约 32MB，速度极快（桌面 4 线程 RTF≈0.015）
 const AISHELL3_PATH: &str = "tts-models/vits-icefall-zh-aishell3.tar.bz2";
 const AISHELL3_MIN_BYTES: u64 = 20 * 1024 * 1024;
@@ -31,7 +34,9 @@ const VOCOS_MIN_BYTES: u64 = 30 * 1024 * 1024;
 /// 离线朗读引擎
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
-    /// ZipVoice 零样本克隆（仿 Mat-020 音色），音质最好、速度较慢，默认
+    /// MeloTTS 中文+英文（单女声 VITS），音质较好、速度较快，默认
+    Melo,
+    /// ZipVoice 零样本克隆（仿 Mat-020 音色），音质最好、速度较慢（性能好的手机可用）
     Clone,
     /// AISHELL-3 中文男声（VITS 多说话人），体积最小、速度最快
     Male,
@@ -42,7 +47,8 @@ pub enum Engine {
 impl Engine {
     fn parse(s: &str) -> Result<Self, String> {
         match s {
-            "" | "clone" | "zipvoice" => Ok(Engine::Clone),
+            "" | "melo" | "melotts" => Ok(Engine::Melo),
+            "clone" | "zipvoice" => Ok(Engine::Clone),
             "male" | "aishell3" => Ok(Engine::Male),
             "matcha" | "fast" => Ok(Engine::Fast),
             other => Err(format!("未知语音引擎: {other}")),
@@ -50,6 +56,7 @@ impl Engine {
     }
     fn dir_name(self) -> &'static str {
         match self {
+            Engine::Melo => "melo",
             Engine::Male => "aishell3",
             Engine::Fast => "matcha",
             Engine::Clone => "zipvoice",
@@ -57,6 +64,7 @@ impl Engine {
     }
     fn id(self) -> &'static str {
         match self {
+            Engine::Melo => "melo",
             Engine::Male => "male",
             Engine::Fast => "matcha",
             Engine::Clone => "clone",
@@ -120,6 +128,15 @@ pub fn model_dir(app: &AppHandle, engine: Engine) -> PathBuf {
 
 fn is_installed(dir: &Path, engine: Engine) -> bool {
     let files: &[&str] = match engine {
+        Engine::Melo => &[
+            "model.onnx",
+            "lexicon.txt",
+            "tokens.txt",
+            "phone.fst",
+            "date.fst",
+            "number.fst",
+            "new_heteronym.fst",
+        ],
         Engine::Male => &[
             "model.onnx",
             "lexicon.txt",
@@ -146,7 +163,8 @@ fn is_installed(dir: &Path, engine: Engine) -> bool {
             "vocos_24khz.onnx",
         ],
     };
-    files.iter().all(|f| dir.join(f).exists()) && (engine != Engine::Fast || dir.join("dict").is_dir())
+    let need_dict = matches!(engine, Engine::Fast | Engine::Melo);
+    files.iter().all(|f| dir.join(f).exists()) && (!need_dict || dir.join("dict").is_dir())
 }
 
 fn ref_voice() -> &'static (Vec<f32>, i32, String) {
@@ -183,6 +201,25 @@ fn create_tts(dir: &Path, engine: Engine) -> Option<OfflineTts> {
     };
     let mut rule_fsts: Option<String> = None;
     match engine {
+        Engine::Melo => {
+            model.vits = OfflineTtsVitsModelConfig {
+                model: Some(p("model.onnx")),
+                lexicon: Some(p("lexicon.txt")),
+                tokens: Some(p("tokens.txt")),
+                dict_dir: Some(p("dict")),
+                noise_scale: 0.667,
+                noise_scale_w: 0.8,
+                length_scale: 1.0,
+                ..Default::default()
+            };
+            rule_fsts = Some(format!(
+                "{},{},{},{}",
+                p("phone.fst"),
+                p("date.fst"),
+                p("number.fst"),
+                p("new_heteronym.fst")
+            ));
+        }
         Engine::Male => {
             model.vits = OfflineTtsVitsModelConfig {
                 model: Some(p("model.onnx")),
@@ -359,6 +396,13 @@ pub async fn tts_download_model(
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         match engine {
+            Engine::Melo => {
+                let archive_tmp = dir.join("melo.tar.bz2.part");
+                download_github(&app2, MELO_PATH, &archive_tmp, "语音模型 (159MB)", MELO_MIN_BYTES)?;
+                emit_progress(&app2, "extract", "语音模型", 0, 0);
+                extract_archive(&archive_tmp, &dir)?;
+                let _ = fs::remove_file(&archive_tmp);
+            }
             Engine::Male => {
                 let archive_tmp = dir.join("aishell3.tar.bz2.part");
                 download_github(&app2, AISHELL3_PATH, &archive_tmp, "男声模型 (32MB)", AISHELL3_MIN_BYTES)?;
@@ -464,6 +508,11 @@ pub async fn tts_speak(
         }
         let tts = &guard.as_ref().unwrap().1;
         let gcfg = match engine {
+            Engine::Melo => GenerationConfig {
+                speed: 1.0,
+                silence_scale: 0.2,
+                ..Default::default()
+            },
             Engine::Male => GenerationConfig {
                 sid: AISHELL3_MALE_SID,
                 speed: 1.0,

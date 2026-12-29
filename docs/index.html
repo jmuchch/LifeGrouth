@@ -423,7 +423,7 @@ footer{border-top:1px solid var(--border-soft);padding:30px 22px 46px;color:var(
       <thead><tr><th>项目</th><th>说明</th></tr></thead>
       <tbody>
         <tr><td><b>首选引擎</b></td><td>sherpa-onnx 统一运行时（Rust 绑定，支持 Linux / Windows / Android），模型按需下载、可替换</td></tr>
-        <tr><td><b>朗读引擎</b></td><td><b>男声（默认）</b>：AISHELL-3 多说话人 VITS 男声（<code>vits-icefall-zh-aishell3</code>），约 33MB，桌面 4 线程 RTF≈0.015，手机上也极快；<b>女声</b>：Matcha 中文女声（<code>matcha-icefall-zh-baker</code> + <code>hifigan_v2</code> 声码器），模型约 72MB + 声码器约 4MB，桌面 4 线程 RTF≈0.04；<b>高保真克隆</b>：ZipVoice 零样本克隆（<code>zipvoice-distill-int8-zh-en-emilia</code> + <code>vocos_24khz</code> 声码器，Apache-2.0）：随应用内置 8.2 秒参考片段与文本，克隆结果与参考音的说话人相似度 0.83–0.88（参考音自身片段间为 0.86–0.88），音色基本就是同一个声音，但合成较慢</td></tr>
+        <tr><td><b>朗读引擎</b></td><td><b>MeloTTS（默认）</b>：MeloTTS 中英文 VITS 女声（<code>vits-melo-tts-zh_en</code>，MIT 许可），约 160MB，桌面 4 线程 RTF≈0.19，手机较流畅；<b>高保真克隆</b>：ZipVoice 零样本克隆 Mat-020 音色（约 163MB，音质最好但较慢，建议性能好的手机或电脑）；<b>男声</b>：AISHELL-3 多说话人 VITS 男声（约 33MB，极快）；<b>女声</b>：Matcha 中文女声（约 76MB，快）。ZipVoice（<code>zipvoice-distill-int8-zh-en-emilia</code> + <code>vocos_24khz</code> 声码器，Apache-2.0）：随应用内置 8.2 秒参考片段与文本，克隆结果与参考音的说话人相似度 0.83–0.88（参考音自身片段间为 0.86–0.88），音色基本就是同一个声音，但合成较慢</td></tr>
         <tr><td><b>体积</b></td><td>模型压缩包约 109MB + 声码器约 54MB ≈ <b>下载约 163MB、解压约 200MB</b>；安装包本身不增大，首次点击「朗读」时下载，支持后台进行；<b>多源自动切换</b>（官方 GitHub → gh-proxy.com → ghproxy.net，可用 <code>LIFEGROUTH_TTS_MIRROR</code> 自定义）</td></tr>
         <tr><td><b>性能（本机 x86_64、4 线程 CPU）</b></td><td>加载约 1 秒；整段合成 RTF 0.82–1.0；按句流水线播放：首句约 2 秒，后续合成速度约等于播放速度，可连续读完一篇</td></tr>
         <tr><td><b>轻量备选</b></td><td>Kokoro v1.1-zh int8（约 140MB，100 个中文音色，24kHz），适合低配设备或想要其它音色时使用；系统自带语音机械感重，不作为默认方案</td></tr>

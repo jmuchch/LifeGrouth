@@ -6,7 +6,7 @@
 技术栈：**Tauri 2 + Rust（rusqlite / sherpa-onnx）+ TypeScript + Vite（无前端框架）**。
 
 - 书架内容：《生命读经》新旧约 63 卷 · 1,984 篇 · 简体 / 繁体全文 · 47,546 条纲目 · 17 张研读图表（一切内容和资源均来自网络公开资料，经整理后使用）
-- 功能：书库 / 阅读（内嵌纲目、读经、诗歌、内嵌图表）/ 全文搜索（简繁互通）/ 书签 / 阅读进度 / 图表灯箱 / 主题与字号 / **离线朗读**（男声 AISHELL-3 / 女声 Matcha / 高保真 ZipVoice 克隆音色）/ 自动更新
+- 功能：书库 / 阅读（内嵌纲目、读经、诗歌、内嵌图表）/ 全文搜索（简繁互通）/ 书签 / 阅读进度 / 图表灯箱 / 主题与字号 / **离线朗读**（MeloTTS / 高保真 ZipVoice 克隆 / 男声 AISHELL-3 / 女声 Matcha）/ 自动更新
 - 目标平台：Linux（已跑通）、Windows、Android
 - 项目文档（HTML）：[`docs/index.html`](docs/index.html)（可直接用浏览器打开，或在 GitHub 仓库设置 GitHub Pages 指向 `/docs` 目录）
 
@@ -76,12 +76,13 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 
 ### 朗读模型
 
-语音模型不随安装包分发，在「设置 → 朗读 → 朗读引擎」中三选一，首次点击「朗读」时按需下载：
-- **高保真克隆（默认，约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音质最好、最接近真人朗读，但合成较慢（桌面 4 线程 RTF≈0.8，手机每句约十几秒）
+语音模型不随安装包分发，在「设置 → 朗读 → 朗读引擎」中四选一，首次点击「朗读」时按需下载：
+- **MeloTTS（默认，约 160MB）**：MeloTTS 中英文 VITS 女声（`vits-melo-tts-zh_en`，MIT 许可），音质清晰、合成较快（桌面 4 线程 RTF≈0.19），普通手机可较流畅听读
+- **高保真克隆（约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音质最好、最接近真人朗读，但合成较慢（桌面 4 线程 RTF≈0.8，手机每句约十几秒），建议手机性能好或电脑上使用
 - **男声（约 33MB）**：AISHELL-3 多说话人 VITS 中的男声（`vits-icefall-zh-aishell3`），体积最小、合成极快（桌面 4 线程 RTF≈0.015），以速度换音质
 - **女声（约 76MB）**：Matcha 中文女声（`matcha-icefall-zh-baker` + `hifigan_v2.onnx`），合成快（桌面 4 线程 RTF≈0.04）；模型训练数据（Baker）仅限非商业使用
 
-模型下载到应用数据目录 `models/aishell3/`、`models/matcha/` 或 `models/zipvoice/`（Linux：`~/.local/share/org.lifegrouth.app/`）。
+模型下载到应用数据目录 `models/melo/`、`models/zipvoice/`、`models/aishell3/` 或 `models/matcha/`（Linux：`~/.local/share/org.lifegrouth.app/`）。
 
 - **多源测速下载**（模型与自动更新共用）：同一 GitHub 地址会生成 自定义镜像（`LIFEGROUTH_TTS_MIRROR` / `LIFEGROUTH_UPDATE_MIRROR`）→ `gh-proxy.com` → `ghproxy.net` → `ghfast.top` → 官方 GitHub 候选，先并发小流量测速，按速度从快到慢依次下载，失败/不完整自动切换下一个源。
 - `LIFEGROUTH_TTS_MODEL_DIR` 可把 ZipVoice 克隆引擎指向已解压的模型目录（含 `encoder.int8.onnx`、`decoder.int8.onnx`、`tokens.txt`、`lexicon.txt`、`vocos_24khz.onnx`）；`LIFEGROUTH_DB` 可指定内容数据库路径。
