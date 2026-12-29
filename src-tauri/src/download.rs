@@ -117,8 +117,8 @@ fn try_download(
     progress: &dyn Fn(&str, &str, u64, u64),
 ) -> Result<u64, String> {
     let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(20))
-        .timeout_read(Duration::from_secs(60))
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(20))
         .build();
     let resp = agent.get(url).call().map_err(|e| format!("{e}"))?;
     let total: u64 = resp
@@ -130,6 +130,8 @@ fn try_download(
     let mut buf = vec![0u8; 128 * 1024];
     let mut received: u64 = 0;
     let mut last_emit: u64 = 0;
+    let started = Instant::now();
+    let mut last_data = Instant::now();
     progress("download", file_label, 0, total);
     loop {
         let n = reader
@@ -140,9 +142,21 @@ fn try_download(
         }
         out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
         received += n as u64;
+        last_data = Instant::now();
         if received - last_emit >= 256 * 1024 {
             last_emit = received;
             progress("download", file_label, received, total);
+        }
+        // 某个镜像可能一开始很快、随后被限速：停滞或均速过低时放弃，换下一个源
+        if last_data.elapsed().as_secs() > 15 {
+            return Err("连接停滞超过 15 秒".into());
+        }
+        let el = started.elapsed().as_secs_f64();
+        if el > 12.0 && (received as f64 / el) < 80.0 * 1024.0 {
+            return Err(format!(
+                "下载速度过慢（均速 {:.0} KB/s）",
+                received as f64 / el / 1024.0
+            ));
         }
     }
     if total > 0 && received != total {

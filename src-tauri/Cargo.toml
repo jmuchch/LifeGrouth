@@ -1,6 +1,6 @@
 [package]
 name = "lifegrouth"
-version = "0.3.1"
+version = "0.3.2"
 description = "LifeGrouth（生命长进）· 离线阅读与朗读应用"
 authors = ["LifeGrouth"]
 edition = "2021"

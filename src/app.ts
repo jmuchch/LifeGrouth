@@ -155,7 +155,7 @@ const state: any = {
   ttsAutoNext: saved.ttsAutoNext !== false,
   // 默认使用高保真克隆（ZipVoice Mat-020）；旧版未选择过引擎（含 0.2 默认 fast）统一迁移到克隆
   ttsEngine: saved.ttsEngine === 'matcha' || saved.ttsEngine === 'male' ? saved.ttsEngine : 'clone',
-  appVersion: '0.3.1',
+  appVersion: '0.3.2',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
