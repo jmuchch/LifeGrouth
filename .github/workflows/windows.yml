@@ -7,11 +7,15 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
+      # 仓库使用 SHA-256 对象格式（git init --object-format=sha256），
+      # actions/checkout 默认以 sha1 初始化会导致 "mismatched algorithms"，因此手动初始化
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin https://github.com/${{ github.repository }}.git
+          git fetch --depth=1 origin main
+          git checkout FETCH_HEAD
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
