@@ -155,7 +155,7 @@ const state: any = {
   ttsAutoNext: saved.ttsAutoNext !== false,
   // 默认使用 Piper「超文」男声（体积小、语速正常）；旧版（v2 及以前）引擎选择统一迁移到超文
   ttsEngine: saved.ttsEngineVer === 3 && TTS_ENGINES[saved.ttsEngine] ? saved.ttsEngine : 'piper',
-  appVersion: '0.5.0',
+  appVersion: '0.5.1',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,

@@ -87,6 +87,15 @@ pub fn run() {
             let conn = db::open(&path)?;
             app.manage(DbState { db: Mutex::new(conn) });
             app.manage(tts::TtsState::new());
+            // 清理已移除引擎（Matcha / AISHELL-3）遗留的模型目录，避免占用存储空间
+            if let Ok(base) = app.path().app_data_dir() {
+                for name in ["matcha", "aishell3"] {
+                    let p = base.join("models").join(name);
+                    if p.is_dir() {
+                        let _ = std::fs::remove_dir_all(&p);
+                    }
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
