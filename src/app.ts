@@ -1448,6 +1448,16 @@ function openModelModal(pendingStart: number | null): void {
   renderOverlay();
 }
 function onDownloadEvent(p: api.DownloadProgress): void {
+  if (p.stage === 'done') {
+    state.ttsInstalled = true;
+    state.modelModal = null;
+    renderOverlay();
+    toast('语音模型已就绪');
+    const ps = ttsPendingStart; ttsPendingStart = null;
+    if (ps !== null && state.route.name === 'read') startTts(ps);
+    if (state.route.name === 'settings') render();
+    return;
+  }
   if (!state.modelModal || state.modelModal.stage === 'prompt' || state.modelModal.stage === 'error') return;
   const bar = $('#dl-progress') as HTMLElement | null;
   const txt = $('#dl-text');
@@ -1487,11 +1497,7 @@ async function startModelDownload(): Promise<void> {
     const eng = state.ttsEngine;
     await api.ttsDownloadModel(eng);
     if (state.ttsEngine === eng) state.ttsInstalled = true;
-    state.modelModal = null;
-    renderOverlay();
-    toast('语音模型已就绪');
-    const ps = ttsPendingStart; ttsPendingStart = null;
-    if (ps !== null && state.route.name === 'read') startTts(ps);
+    if (state.modelModal) { state.modelModal = null; renderOverlay(); toast('语音模型已就绪'); }
     if (state.route.name === 'settings') render();
   } catch (e: any) {
     const msg = e && typeof e === 'object' && 'message' in e ? e.message : String(e);
@@ -1506,7 +1512,9 @@ let updateUnlisten: any = null;
 async function checkForUpdate(auto: boolean): Promise<void> {
   if (!api.isTauri || state.updateChecking) return;
   state.updateChecking = true;
-  if (state.route.name === 'settings') render();
+  const btn = document.querySelector('[data-action="update-check"]') as HTMLButtonElement | null;
+  const btnHtml = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
   try {
     const info = await api.checkUpdate();
     if (!info) { if (!auto) toast('已是最新版本'); return; }
@@ -1520,7 +1528,7 @@ async function checkForUpdate(auto: boolean): Promise<void> {
     if (!auto) toast('检查更新失败：' + msg);
   } finally {
     state.updateChecking = false;
-    if (state.route.name === 'settings') render();
+    if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = btnHtml; }
   }
 }
 function onUpdateEvent(p: api.DownloadProgress): void {
@@ -1688,7 +1696,22 @@ document.addEventListener('click', async (e) => {
     }
     case 'set-tts-rate': state.ttsRate = Number(el.dataset.val); save(); render(); break;
     case 'toggle-tts-next': state.ttsAutoNext = !state.ttsAutoNext; save(); render(); break;
-    case 'model-prompt': openModelModal(null); break;
+    case 'model-prompt': {
+      if (api.isTauri) {
+        try {
+          const st = await api.ttsStatus(state.ttsEngine);
+          state.ttsInstalled = st.installed;
+          if (st.downloading) {
+            state.modelModal = { stage: 'downloading', file: '正在后台下载…', received: 0, total: 0, error: '' };
+            try { if (!modelUnlisten) modelUnlisten = await api.onTtsDownload(onDownloadEvent); } catch (err) { /* ignore */ }
+            renderOverlay();
+            break;
+          }
+        } catch (err) { /* ignore */ }
+      }
+      openModelModal(null);
+      break;
+    }
     case 'model-download': startModelDownload(); break;
     case 'model-close': state.modelModal = null; renderOverlay(); break;
     case 'modal-backdrop': if (e.target === el) { state.modelModal = null; renderOverlay(); } break;
