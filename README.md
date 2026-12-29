@@ -77,9 +77,9 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 ### 朗读模型
 
 语音模型不随安装包分发，在「设置 → 朗读 → 朗读引擎」中三选一，首次点击「朗读」时按需下载：
-- **超文（默认，约 14MB）**：Piper 中文男声「超文」int8 模型（`vits-piper-zh_CN-chaowen-medium-int8`），体积最小、合成快（桌面 4 线程 RTF≈0.13），语速正常、语气柔和
+- **超文（Android / Linux 默认，约 14MB）**：Piper 中文男声「超文」int8 模型（`vits-piper-zh_CN-chaowen-medium-int8`），体积最小、合成快（桌面 4 线程 RTF≈0.13），语速正常、语气柔和
 - **MeloTTS（约 160MB）**：MeloTTS 中英文 VITS 女声（`vits-melo-tts-zh_en`，MIT 许可），音质清晰、合成较快（桌面 4 线程 RTF≈0.19），普通手机可较流畅听读（首次合成需加载模型，稍慢，之后流畅）
-- **高保真克隆（约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音质最好、最接近真人朗读，但合成较慢（桌面 4 线程 RTF≈0.8，手机每句约十几秒），建议手机性能好或电脑上使用
+- **高保真克隆（Windows 默认，约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音质最好、最接近真人朗读，但合成较慢（桌面 4 线程 RTF≈0.8，手机每句约十几秒）；Windows 端默认使用该引擎，三款引擎在 Windows 上均可选
 - **女声（约 76MB）**：Matcha 中文女声（`matcha-icefall-zh-baker` + `hifigan_v2.onnx`），合成快（桌面 4 线程 RTF≈0.04）；模型训练数据（Baker）仅限非商业使用
 
 模型下载到应用数据目录 `models/piper/`、`models/melo/` 或 `models/zipvoice/`（Linux：`~/.local/share/org.lifegrouth.app/`）。
@@ -93,7 +93,7 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.2",
   "notes": ["新增 ...", "修复 ..."],
   "android": { "file": "LifeGrouth-0.2.0-arm64-release.apk", "size": 154704712, "sha256": "<hex>" },
   "linux":   { "file": "LifeGrouth_0.2.0_amd64.deb", "size": 43884804, "sha256": "<hex>" }
@@ -149,6 +149,7 @@ adb install -r release/LifeGrouth-0.2.0-arm64-release.apk
 ## 成品
 
 - Linux 安装包：`release/LifeGrouth_0.2.0_amd64.deb`（约 42MB，内含内容库与参考音色）
+- Windows 安装包：`LifeGrouth_0.2.0_x64-setup.exe`（NSIS，用户级安装无需管理员；由 GitHub Actions 工作流 `Build Windows (NSIS)` 手动触发构建）
 - Android 安装包：`release/LifeGrouth-0.2.0-arm64-release.apk`（约 155MB，arm64-v8a，Android 7.0+）
 - 更新清单：`update.json`（随 Release 附件上传）
 
