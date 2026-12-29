@@ -1,8 +1,8 @@
 use crate::download;
 use serde::Serialize;
 use sherpa_onnx::{
-    GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsMatchaModelConfig,
-    OfflineTtsModelConfig, OfflineTtsVitsModelConfig, OfflineTtsZipvoiceModelConfig,
+    GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsModelConfig,
+    OfflineTtsVitsModelConfig, OfflineTtsZipvoiceModelConfig,
 };
 use std::fs;
 use std::io::{self, Cursor};
@@ -12,14 +12,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/";
-// MeloTTS 中英文（VITS 女声）：约 159MB，音质较好、速度较快（桌面 4 线程 RTF≈0.19），默认
+// Piper 中文男声「超文」（int8 VITS）：约 14MB，速度很快、语速正常、语气柔和，默认
+const PIPER_PATH: &str = "tts-models/vits-piper-zh_CN-chaowen-medium-int8.tar.bz2";
+const PIPER_MIN_BYTES: u64 = 8 * 1024 * 1024;
+// MeloTTS 中英文（VITS 女声）：约 159MB，音质清晰、速度较快（桌面 4 线程 RTF≈0.19）
 const MELO_PATH: &str = "tts-models/vits-melo-tts-zh_en.tar.bz2";
 const MELO_MIN_BYTES: u64 = 120 * 1024 * 1024;
-// 轻量快速（Matcha 中文女声）：模型约 72MB + 声码器约 4MB，手机上也很快
-const MATCHA_PATH: &str = "tts-models/matcha-icefall-zh-baker.tar.bz2";
-const HIFIGAN_PATH: &str = "vocoder-models/hifigan_v2.onnx";
-const MATCHA_MIN_BYTES: u64 = 60 * 1024 * 1024;
-const HIFIGAN_MIN_BYTES: u64 = 2 * 1024 * 1024;
 // 高保真克隆（ZipVoice，仿 Mat-020 音色）：模型约 109MB + 声码器约 54MB，速度较慢
 const ZIP_PATH: &str = "tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2";
 const VOCOS_PATH: &str = "vocoder-models/vocos_24khz.onnx";
@@ -29,34 +27,34 @@ const VOCOS_MIN_BYTES: u64 = 30 * 1024 * 1024;
 /// 离线朗读引擎
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
-    /// MeloTTS 中文+英文（单女声 VITS），音质较好、速度较快，默认
+    /// Piper 中文男声「超文」（int8 VITS），约 14MB，速度很快、语速正常，默认
+    Piper,
+    /// MeloTTS 中文+英文（单女声 VITS），音质清晰、速度较快
     Melo,
     /// ZipVoice 零样本克隆（仿 Mat-020 音色），音质最好、速度较慢（性能好的手机可用）
     Clone,
-    /// Matcha（Baker 中文女声），体积小、速度快
-    Fast,
 }
 
 impl Engine {
     fn parse(s: &str) -> Result<Self, String> {
         match s {
-            "" | "melo" | "melotts" => Ok(Engine::Melo),
+            "" | "piper" | "chaowen" | "matcha" | "fast" => Ok(Engine::Piper),
+            "melo" | "melotts" => Ok(Engine::Melo),
             "clone" | "zipvoice" => Ok(Engine::Clone),
-            "matcha" | "fast" => Ok(Engine::Fast),
             other => Err(format!("未知语音引擎: {other}")),
         }
     }
     fn dir_name(self) -> &'static str {
         match self {
+            Engine::Piper => "piper",
             Engine::Melo => "melo",
-            Engine::Fast => "matcha",
             Engine::Clone => "zipvoice",
         }
     }
     fn id(self) -> &'static str {
         match self {
+            Engine::Piper => "piper",
             Engine::Melo => "melo",
-            Engine::Fast => "matcha",
             Engine::Clone => "clone",
         }
     }
@@ -127,9 +125,8 @@ fn is_installed(dir: &Path, engine: Engine) -> bool {
             "number.fst",
             "new_heteronym.fst",
         ],
-        Engine::Fast => &[
-            "model-steps-3.onnx",
-            "hifigan_v2.onnx",
+        Engine::Piper => &[
+            "zh_CN-chaowen-medium.onnx",
             "lexicon.txt",
             "tokens.txt",
             "phone.fst",
@@ -144,7 +141,7 @@ fn is_installed(dir: &Path, engine: Engine) -> bool {
             "vocos_24khz.onnx",
         ],
     };
-    let need_dict = matches!(engine, Engine::Fast | Engine::Melo);
+    let need_dict = matches!(engine, Engine::Melo);
     files.iter().all(|f| dir.join(f).exists()) && (!need_dict || dir.join("dict").is_dir())
 }
 
@@ -201,14 +198,13 @@ fn create_tts(dir: &Path, engine: Engine) -> Option<OfflineTts> {
                 p("new_heteronym.fst")
             ));
         }
-        Engine::Fast => {
-            model.matcha = OfflineTtsMatchaModelConfig {
-                acoustic_model: Some(p("model-steps-3.onnx")),
-                vocoder: Some(p("hifigan_v2.onnx")),
+        Engine::Piper => {
+            model.vits = OfflineTtsVitsModelConfig {
+                model: Some(p("zh_CN-chaowen-medium.onnx")),
                 lexicon: Some(p("lexicon.txt")),
                 tokens: Some(p("tokens.txt")),
-                dict_dir: Some(p("dict")),
                 noise_scale: 0.667,
+                noise_scale_w: 0.8,
                 length_scale: 1.0,
                 ..Default::default()
             };
@@ -366,15 +362,12 @@ pub async fn tts_download_model(
                 extract_archive(&archive_tmp, &dir)?;
                 let _ = fs::remove_file(&archive_tmp);
             }
-            Engine::Fast => {
-                let archive_tmp = dir.join("matcha.tar.bz2.part");
-                download_github(&app2, MATCHA_PATH, &archive_tmp, "语音模型 (72MB)", MATCHA_MIN_BYTES)?;
+            Engine::Piper => {
+                let archive_tmp = dir.join("piper.tar.bz2.part");
+                download_github(&app2, PIPER_PATH, &archive_tmp, "语音模型 (14MB)", PIPER_MIN_BYTES)?;
                 emit_progress(&app2, "extract", "语音模型", 0, 0);
                 extract_archive(&archive_tmp, &dir)?;
                 let _ = fs::remove_file(&archive_tmp);
-                let vocoder_tmp = dir.join("hifigan_v2.onnx.part");
-                download_github(&app2, HIFIGAN_PATH, &vocoder_tmp, "声码器 (4MB)", HIFIGAN_MIN_BYTES)?;
-                fs::rename(&vocoder_tmp, dir.join("hifigan_v2.onnx")).map_err(|e| e.to_string())?;
             }
             Engine::Clone => {
                 let archive_tmp = dir.join("zipvoice.tar.bz2.part");
@@ -469,7 +462,7 @@ pub async fn tts_speak(
                 silence_scale: 0.2,
                 ..Default::default()
             },
-            Engine::Fast => GenerationConfig {
+            Engine::Piper => GenerationConfig {
                 speed: 1.0,
                 silence_scale: 0.2,
                 ..Default::default()
