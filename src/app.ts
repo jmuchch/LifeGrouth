@@ -156,7 +156,7 @@ const state: any = {
   // 默认使用 MeloTTS（音质好、手机较流畅）；旧版未主动选择过的引擎统一迁移到 MeloTTS
   ttsEngine: saved.ttsEngineVer === 2 && TTS_ENGINES[saved.ttsEngine] ? saved.ttsEngine
     : (saved.ttsEngine === 'matcha' ? 'matcha' : 'melo'),
-  appVersion: '0.4.0',
+  appVersion: '0.4.1',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
@@ -1182,7 +1182,7 @@ function nativeCtx(): AudioContext {
 }
 function stopSource(): void {
   if (TTS.source) {
-    try { TTS.source.onended = null; TTS.source.stop(); } catch (e) { /* ignore */ }
+    try { TTS.source.onended = null; TTS.source.stop(); TTS.source.disconnect(); } catch (e) { /* ignore */ }
     TTS.source = null;
   }
 }
@@ -1206,6 +1206,8 @@ function nativeElapsed(): number {
   return clamp(el, 0, buf ? buf.duration : el);
 }
 function nativePlay(i: number, offset: number): void {
+  // 先停掉上一次的音频节点，避免变速/重播时新旧两路声音叠加（也不会留下停不掉的遗留节点）
+  stopSource();
   const tk = ++TTS.token;
   TTS.idx = i; TTS.offset = offset || 0;
   TTS.buffering = !TTS.buffers.has(i);
@@ -1223,6 +1225,7 @@ function nativePlay(i: number, offset: number): void {
     }
     const ctx = nativeCtx();
     const rate = Number(state.ttsRate) || 1;
+    stopSource();
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = rate;
@@ -1410,7 +1413,7 @@ function pauseTts(): void { if (TTS.mode === 'native') nativePause(); else demoP
 function resumeTts(): void { if (TTS.mode === 'native') nativeResume(); else demoResume(); }
 function jumpTts(i: number): void { if (TTS.mode === 'native') nativeJump(i); else demoJump(i); }
 function restartCurrentWithRate(elapsed?: number): void {
-  if (TTS.mode === 'native') nativePlay(TTS.idx, elapsed || 0);
+  if (TTS.mode === 'native') { stopSource(); nativePlay(TTS.idx, elapsed || 0); }
   else demoSpeakCurrent();
 }
 
