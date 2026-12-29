@@ -2,7 +2,7 @@ use crate::download;
 use serde::Serialize;
 use sherpa_onnx::{
     GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsMatchaModelConfig,
-    OfflineTtsModelConfig, OfflineTtsZipvoiceModelConfig,
+    OfflineTtsModelConfig, OfflineTtsVitsModelConfig, OfflineTtsZipvoiceModelConfig,
 };
 use std::fs;
 use std::io::{self, Cursor};
@@ -12,6 +12,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/";
+// 男声（AISHELL-3 多说话人 VITS）：约 32MB，速度极快（桌面 4 线程 RTF≈0.015）
+const AISHELL3_PATH: &str = "tts-models/vits-icefall-zh-aishell3.tar.bz2";
+const AISHELL3_MIN_BYTES: u64 = 20 * 1024 * 1024;
+/// AISHELL-3 默认男声（speakers.txt 第 74 项，基频约 111Hz）；可按试听结果调整
+const AISHELL3_MALE_SID: i32 = 74;
 // 轻量快速（Matcha 中文女声）：模型约 72MB + 声码器约 4MB，手机上也很快
 const MATCHA_PATH: &str = "tts-models/matcha-icefall-zh-baker.tar.bz2";
 const HIFIGAN_PATH: &str = "vocoder-models/hifigan_v2.onnx";
@@ -26,7 +31,9 @@ const VOCOS_MIN_BYTES: u64 = 30 * 1024 * 1024;
 /// 离线朗读引擎
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
-    /// Matcha（Baker 中文女声），体积小、速度快，默认
+    /// AISHELL-3 中文男声（VITS 多说话人），体积最小、速度最快，默认
+    Male,
+    /// Matcha（Baker 中文女声），体积小、速度快
     Fast,
     /// ZipVoice 零样本克隆（仿 Mat-020 音色），体积大、速度慢
     Clone,
@@ -35,20 +42,23 @@ pub enum Engine {
 impl Engine {
     fn parse(s: &str) -> Result<Self, String> {
         match s {
-            "" | "fast" => Ok(Engine::Fast),
+            "" | "male" | "aishell3" => Ok(Engine::Male),
+            "matcha" | "fast" => Ok(Engine::Fast),
             "clone" | "zipvoice" => Ok(Engine::Clone),
             other => Err(format!("未知语音引擎: {other}")),
         }
     }
     fn dir_name(self) -> &'static str {
         match self {
+            Engine::Male => "aishell3",
             Engine::Fast => "matcha",
             Engine::Clone => "zipvoice",
         }
     }
     fn id(self) -> &'static str {
         match self {
-            Engine::Fast => "fast",
+            Engine::Male => "male",
+            Engine::Fast => "matcha",
             Engine::Clone => "clone",
         }
     }
@@ -110,6 +120,15 @@ pub fn model_dir(app: &AppHandle, engine: Engine) -> PathBuf {
 
 fn is_installed(dir: &Path, engine: Engine) -> bool {
     let files: &[&str] = match engine {
+        Engine::Male => &[
+            "model.onnx",
+            "lexicon.txt",
+            "tokens.txt",
+            "phone.fst",
+            "date.fst",
+            "number.fst",
+            "new_heteronym.fst",
+        ],
         Engine::Fast => &[
             "model-steps-3.onnx",
             "hifigan_v2.onnx",
@@ -164,6 +183,24 @@ fn create_tts(dir: &Path, engine: Engine) -> Option<OfflineTts> {
     };
     let mut rule_fsts: Option<String> = None;
     match engine {
+        Engine::Male => {
+            model.vits = OfflineTtsVitsModelConfig {
+                model: Some(p("model.onnx")),
+                lexicon: Some(p("lexicon.txt")),
+                tokens: Some(p("tokens.txt")),
+                noise_scale: 0.667,
+                noise_scale_w: 0.8,
+                length_scale: 1.0,
+                ..Default::default()
+            };
+            rule_fsts = Some(format!(
+                "{},{},{},{}",
+                p("phone.fst"),
+                p("date.fst"),
+                p("number.fst"),
+                p("new_heteronym.fst")
+            ));
+        }
         Engine::Fast => {
             model.matcha = OfflineTtsMatchaModelConfig {
                 acoustic_model: Some(p("model-steps-3.onnx")),
@@ -288,6 +325,10 @@ fn extract_archive(archive: &Path, dest: &Path) -> Result<(), String> {
             continue;
         }
         let rel: PathBuf = comps.drain(..).collect();
+        // rule.far 约 180MB，本应用未使用（只用到各 .fst 规则文件），跳过以节省手机存储
+        if rel == Path::new("rule.far") {
+            continue;
+        }
         let out_path = dest.join(&rel);
         if e.header().entry_type().is_dir() {
             fs::create_dir_all(&out_path).map_err(|e| e.to_string())?;
@@ -318,6 +359,13 @@ pub async fn tts_download_model(
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         match engine {
+            Engine::Male => {
+                let archive_tmp = dir.join("aishell3.tar.bz2.part");
+                download_github(&app2, AISHELL3_PATH, &archive_tmp, "男声模型 (32MB)", AISHELL3_MIN_BYTES)?;
+                emit_progress(&app2, "extract", "男声模型", 0, 0);
+                extract_archive(&archive_tmp, &dir)?;
+                let _ = fs::remove_file(&archive_tmp);
+            }
             Engine::Fast => {
                 let archive_tmp = dir.join("matcha.tar.bz2.part");
                 download_github(&app2, MATCHA_PATH, &archive_tmp, "语音模型 (72MB)", MATCHA_MIN_BYTES)?;
@@ -416,6 +464,12 @@ pub async fn tts_speak(
         }
         let tts = &guard.as_ref().unwrap().1;
         let gcfg = match engine {
+            Engine::Male => GenerationConfig {
+                sid: AISHELL3_MALE_SID,
+                speed: 1.0,
+                silence_scale: 0.2,
+                ..Default::default()
+            },
             Engine::Fast => GenerationConfig {
                 speed: 1.0,
                 silence_scale: 0.2,
