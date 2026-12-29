@@ -136,12 +136,11 @@ const TTS_ENGINES: any = {
   clone: {
     name: '高保真克隆', short: 'ZipVoice',
     size: '约 163MB',
-    desc: 'ZipVoice 离线语音模型，音色仿 Mat-020，最接近真人朗读；体积较大、合成较慢（每句约十几秒），建议手机性能好或电脑上使用',
-    prompt: '离线朗读使用 <b>ZipVoice 中文语音模型</b>（仿 Mat-020 音色），全程离线、不需要联网。<br>首次使用需要下载约 <b>163MB</b> 的语音模型（模型 109MB + 声码器 54MB），下载后可随时在「设置」中删除。<br>下载前会自动测速，优先使用可用的加速镜像，失败时自动切换。',
+    desc: 'ZipVoice 离线语音模型，音色仿 Mat-020，最接近真人朗读；但合成很慢（手机每句十几秒，普通笔记本电脑也会朗读卡顿），仅在性能很好的设备上推荐使用，日常请用「超文」',
+    prompt: '离线朗读使用 <b>ZipVoice 中文语音模型</b>（仿 Mat-020 音色），全程离线、不需要联网。<br>首次使用需要下载约 <b>163MB</b> 的语音模型（模型 109MB + 声码器 54MB），下载后可随时在「设置」中删除。<br><b>注意：该模型合成较慢，手机与普通电脑上朗读可能卡顿</b>，如遇卡顿请切换回「超文」。<br>下载前会自动测速，优先使用可用的加速镜像，失败时自动切换。',
   },
 };
 function engineInfo(): any { return TTS_ENGINES[state.ttsEngine] || TTS_ENGINES.piper; }
-// （Windows 端默认引擎由 init 中的 appPlatform 决定）
 function load(): any {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -155,10 +154,10 @@ const state: any = {
   syncSearch: saved.syncSearch !== false,
   ttsRate: saved.ttsRate || 1,
   ttsAutoNext: saved.ttsAutoNext !== false,
-  // 默认使用 Piper「超文」男声（Windows 上默认高保真克隆，见 init 按平台调整）
+  // 所有平台默认使用 Piper「超文」男声（体积小、速度快，普通手机/电脑都流畅）
   ttsEngine: saved.ttsEngineVer === 3 && TTS_ENGINES[saved.ttsEngine] ? saved.ttsEngine : 'piper',
   ttsEngineChosen: saved.ttsEngineVer === 3 && !!TTS_ENGINES[saved.ttsEngine],
-  appVersion: '0.2.0',
+  appVersion: '0.2.1',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
@@ -1802,6 +1801,7 @@ document.addEventListener('click', async (e) => {
       if (v === state.ttsEngine) break;
       if (TTS.active) stopTts(true);
       state.ttsEngine = v; state.ttsInstalled = null; save(); render();
+      if (v === 'clone') toast('高保真克隆合成较慢，若朗读卡顿请切回「超文」');
       api.ttsStatus(v).then((st) => {
         if (state.ttsEngine === v) { state.ttsInstalled = st.installed; if (state.route.name === 'settings') render(); }
       }).catch(() => {
@@ -1906,13 +1906,6 @@ window.addEventListener('hashchange', () => { handleRoute(); });
     toast('加载书库失败：' + (e && e.message ? e.message : e));
   }
   if (api.isTauri) {
-    // 未主动选择过引擎时：Windows 默认「高保真克隆」(ZipVoice)，其他平台默认「超文」(Piper)
-    if (!state.ttsEngineChosen) {
-      try {
-        const plat = await api.appPlatform();
-        state.ttsEngine = plat === 'windows' ? 'clone' : 'piper';
-      } catch (e) { /* 保持默认 */ }
-    }
     api.ttsStatus(state.ttsEngine).then((st) => {
       state.ttsInstalled = st.installed;
       if (state.route.name === 'settings') render();

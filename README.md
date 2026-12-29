@@ -77,9 +77,9 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 ### 朗读模型
 
 语音模型不随安装包分发，在「设置 → 朗读 → 朗读引擎」中三选一，首次点击「朗读」时按需下载：
-- **超文（Android / Linux 默认，约 14MB）**：Piper 中文男声「超文」int8 模型（`vits-piper-zh_CN-chaowen-medium-int8`），体积最小、合成快（桌面 4 线程 RTF≈0.13），语速正常、语气柔和
+- **超文（全平台默认，约 14MB）**：Piper 中文男声「超文」int8 模型（`vits-piper-zh_CN-chaowen-medium-int8`），体积最小、合成快（桌面 4 线程 RTF≈0.13），语速正常、语气柔和
 - **MeloTTS（约 160MB）**：MeloTTS 中英文 VITS 女声（`vits-melo-tts-zh_en`，MIT 许可），音质清晰、合成较快（桌面 4 线程 RTF≈0.19），普通手机可较流畅听读（首次合成需加载模型，稍慢，之后流畅）
-- **高保真克隆（Windows 默认，约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音质最好、最接近真人朗读，但合成较慢（桌面 4 线程 RTF≈0.8，手机每句约十几秒）；Windows 端默认使用该引擎，三款引擎在 Windows 上均可选
+- **高保真克隆（约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音质最好、最接近真人朗读，但合成较慢（桌面 4 线程 RTF≈0.8，手机每句约十几秒，没有高性能 CPU 的笔记本也会卡顿）；三端均为可选，日常推荐「超文」
 - **女声（约 76MB）**：Matcha 中文女声（`matcha-icefall-zh-baker` + `hifigan_v2.onnx`），合成快（桌面 4 线程 RTF≈0.04）；模型训练数据（Baker）仅限非商业使用
 
 模型下载到应用数据目录 `models/piper/`、`models/melo/` 或 `models/zipvoice/`（Linux：`~/.local/share/org.lifegrouth.app/`）。
@@ -95,8 +95,8 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 {
   "version": "0.2",
   "notes": ["新增 ...", "修复 ..."],
-  "android": { "file": "LifeGrouth-0.2.0-arm64-release.apk", "size": 154704712, "sha256": "<hex>" },
-  "linux":   { "file": "LifeGrouth_0.2.0_amd64.deb", "size": 43884804, "sha256": "<hex>" }
+  "android": { "file": "LifeGrouth-0.2.1-arm64-release.apk", "size": 154704712, "sha256": "<hex>" },
+  "linux":   { "file": "LifeGrouth_0.2.1_amd64.deb", "size": 43884804, "sha256": "<hex>" }
 }
 ```
 
@@ -124,9 +124,9 @@ CARGO_BUILD_JOBS=3 SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \
 # 产物（通用未签名包）：src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 $ANDROID_HOME/build-tools/36.0.0/apksigner sign \
   --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey \
-  --out release/LifeGrouth-0.2.0-arm64-release.apk \
+  --out release/LifeGrouth-0.2.1-arm64-release.apk \
   src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
-adb install -r release/LifeGrouth-0.2.0-arm64-release.apk
+adb install -r release/LifeGrouth-0.2.1-arm64-release.apk
 ```
 
 - Android 版把内容库直接编进原生库，首次启动写入应用数据目录。
@@ -148,9 +148,9 @@ adb install -r release/LifeGrouth-0.2.0-arm64-release.apk
 
 ## 成品
 
-- Linux 安装包：`release/LifeGrouth_0.2.0_amd64.deb`（约 42MB，内含内容库与参考音色）
-- Windows 安装包：`LifeGrouth_0.2.0_x64-setup.exe`（NSIS，用户级安装无需管理员；由 GitHub Actions 工作流 `Build Windows (NSIS)` 手动触发构建）
-- Android 安装包：`release/LifeGrouth-0.2.0-arm64-release.apk`（约 155MB，arm64-v8a，Android 7.0+）
+- Linux 安装包：`release/LifeGrouth_0.2.1_amd64.deb`（约 42MB，内含内容库与参考音色）
+- Windows 安装包：`LifeGrouth_0.2.1_x64-setup.exe`（NSIS，用户级安装无需管理员；由 GitHub Actions 工作流 `Build Windows (NSIS)` 手动触发构建）
+- Android 安装包：`release/LifeGrouth-0.2.1-arm64-release.apk`（约 155MB，arm64-v8a，Android 7.0+）
 - 更新清单：`update.json`（随 Release 附件上传）
 
 `release/` 目录不提交进 git，发布时作为 **GitHub Release** 的附件上传。
