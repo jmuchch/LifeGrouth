@@ -31,20 +31,20 @@ const VOCOS_MIN_BYTES: u64 = 30 * 1024 * 1024;
 /// 离线朗读引擎
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
-    /// AISHELL-3 中文男声（VITS 多说话人），体积最小、速度最快，默认
+    /// ZipVoice 零样本克隆（仿 Mat-020 音色），音质最好、速度较慢，默认
+    Clone,
+    /// AISHELL-3 中文男声（VITS 多说话人），体积最小、速度最快
     Male,
     /// Matcha（Baker 中文女声），体积小、速度快
     Fast,
-    /// ZipVoice 零样本克隆（仿 Mat-020 音色），体积大、速度慢
-    Clone,
 }
 
 impl Engine {
     fn parse(s: &str) -> Result<Self, String> {
         match s {
-            "" | "male" | "aishell3" => Ok(Engine::Male),
+            "" | "clone" | "zipvoice" => Ok(Engine::Clone),
+            "male" | "aishell3" => Ok(Engine::Male),
             "matcha" | "fast" => Ok(Engine::Fast),
-            "clone" | "zipvoice" => Ok(Engine::Clone),
             other => Err(format!("未知语音引擎: {other}")),
         }
     }

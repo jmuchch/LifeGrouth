@@ -135,11 +135,11 @@ const TTS_ENGINES: any = {
   clone: {
     name: '高保真克隆', short: 'ZipVoice',
     size: '约 163MB',
-    desc: 'ZipVoice 离线语音模型，音色仿 Mat-020；体积较大、合成较慢，适合电脑或高性能手机',
+    desc: 'ZipVoice 离线语音模型，音色仿 Mat-020，最接近真人朗读（推荐默认）；体积较大、手机合成较慢，电脑上流畅',
     prompt: '离线朗读使用 <b>ZipVoice 中文语音模型</b>（仿 Mat-020 音色），全程离线、不需要联网。<br>首次使用需要下载约 <b>163MB</b> 的语音模型（模型 109MB + 声码器 54MB），下载后可随时在「设置」中删除。<br>下载前会自动测速，优先使用可用的加速镜像，失败时自动切换。',
   },
 };
-function engineInfo(): any { return TTS_ENGINES[state.ttsEngine] || TTS_ENGINES.male; }
+function engineInfo(): any { return TTS_ENGINES[state.ttsEngine] || TTS_ENGINES.clone; }
 function load(): any {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -153,8 +153,9 @@ const state: any = {
   syncSearch: saved.syncSearch !== false,
   ttsRate: saved.ttsRate || 1,
   ttsAutoNext: saved.ttsAutoNext !== false,
-  ttsEngine: saved.ttsEngine === 'clone' ? 'clone' : (saved.ttsEngine === 'matcha' ? 'matcha' : 'male'),
-  appVersion: '0.3.0',
+  // 默认使用高保真克隆（ZipVoice Mat-020）；旧版未选择过引擎（含 0.2 默认 fast）统一迁移到克隆
+  ttsEngine: saved.ttsEngine === 'matcha' || saved.ttsEngine === 'male' ? saved.ttsEngine : 'clone',
+  appVersion: '0.3.1',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
@@ -1066,7 +1067,7 @@ function renderSettings(): string {
   else engineRight = '<span class="chip" style="pointer-events:none">检测中…</span>';
   h += '<div class="set-group"><div class="set-group-title">朗读</div><div class="set-card">' +
     '<div class="set-row"><div class="set-label"><div class="set-name">朗读引擎</div><div class="set-desc">' + esc(eng.desc) + '</div></div>' +
-      '<div class="seg"><button class="' + (state.ttsEngine === 'male' ? 'on' : '') + '" data-action="set-tts-engine" data-val="male">男声</button><button class="' + (state.ttsEngine === 'matcha' ? 'on' : '') + '" data-action="set-tts-engine" data-val="matcha">女声</button><button class="' + (state.ttsEngine === 'clone' ? 'on' : '') + '" data-action="set-tts-engine" data-val="clone">高保真克隆</button></div></div>' +
+      '<div class="seg"><button class="' + (state.ttsEngine === 'clone' ? 'on' : '') + '" data-action="set-tts-engine" data-val="clone">高保真</button><button class="' + (state.ttsEngine === 'male' ? 'on' : '') + '" data-action="set-tts-engine" data-val="male">男声</button><button class="' + (state.ttsEngine === 'matcha' ? 'on' : '') + '" data-action="set-tts-engine" data-val="matcha">女声</button></div></div>' +
     '<div class="set-row"><div class="set-label"><div class="set-name">语速</div><div class="set-desc">朗读语速（播放端变速，保持音高），也可在播放条上快速切换</div></div>' +
       '<div class="seg">' + [['0.8', '慢'], ['1', '正常'], ['1.25', '快']].map((p) => {
         return '<button class="' + (Number(state.ttsRate) === Number(p[0]) ? 'on' : '') + '" data-action="set-tts-rate" data-val="' + p[0] + '">' + p[1] + '</button>';

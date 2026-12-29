@@ -77,9 +77,9 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 ### 朗读模型
 
 语音模型不随安装包分发，在「设置 → 朗读 → 朗读引擎」中三选一，首次点击「朗读」时按需下载：
-- **男声（默认，约 33MB）**：AISHELL-3 多说话人 VITS 中的男声（`vits-icefall-zh-aishell3`），体积最小、合成极快（桌面 4 线程 RTF≈0.015），普通手机也能流畅朗读；公开学术语料库模型
+- **高保真克隆（默认，约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音质最好、最接近真人朗读，但合成较慢（桌面 4 线程 RTF≈0.8，手机每句约十几秒）
+- **男声（约 33MB）**：AISHELL-3 多说话人 VITS 中的男声（`vits-icefall-zh-aishell3`），体积最小、合成极快（桌面 4 线程 RTF≈0.015），以速度换音质
 - **女声（约 76MB）**：Matcha 中文女声（`matcha-icefall-zh-baker` + `hifigan_v2.onnx`），合成快（桌面 4 线程 RTF≈0.04）；模型训练数据（Baker）仅限非商业使用
-- **高保真克隆（约 163MB）**：ZipVoice 零样本克隆 Mat-020 音色（模型 109MB + 声码器 54MB），音色更接近参考音，但合成较慢
 
 模型下载到应用数据目录 `models/aishell3/`、`models/matcha/` 或 `models/zipvoice/`（Linux：`~/.local/share/org.lifegrouth.app/`）。
 
