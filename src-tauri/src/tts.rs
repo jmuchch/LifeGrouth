@@ -15,11 +15,6 @@ const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/downl
 // MeloTTS 中英文（VITS 女声）：约 159MB，音质较好、速度较快（桌面 4 线程 RTF≈0.19），默认
 const MELO_PATH: &str = "tts-models/vits-melo-tts-zh_en.tar.bz2";
 const MELO_MIN_BYTES: u64 = 120 * 1024 * 1024;
-// 男声（AISHELL-3 多说话人 VITS）：约 32MB，速度极快（桌面 4 线程 RTF≈0.015）
-const AISHELL3_PATH: &str = "tts-models/vits-icefall-zh-aishell3.tar.bz2";
-const AISHELL3_MIN_BYTES: u64 = 20 * 1024 * 1024;
-/// AISHELL-3 默认男声（speakers.txt 第 74 项，基频约 111Hz）；可按试听结果调整
-const AISHELL3_MALE_SID: i32 = 74;
 // 轻量快速（Matcha 中文女声）：模型约 72MB + 声码器约 4MB，手机上也很快
 const MATCHA_PATH: &str = "tts-models/matcha-icefall-zh-baker.tar.bz2";
 const HIFIGAN_PATH: &str = "vocoder-models/hifigan_v2.onnx";
@@ -38,8 +33,6 @@ pub enum Engine {
     Melo,
     /// ZipVoice 零样本克隆（仿 Mat-020 音色），音质最好、速度较慢（性能好的手机可用）
     Clone,
-    /// AISHELL-3 中文男声（VITS 多说话人），体积最小、速度最快
-    Male,
     /// Matcha（Baker 中文女声），体积小、速度快
     Fast,
 }
@@ -49,7 +42,6 @@ impl Engine {
         match s {
             "" | "melo" | "melotts" => Ok(Engine::Melo),
             "clone" | "zipvoice" => Ok(Engine::Clone),
-            "male" | "aishell3" => Ok(Engine::Male),
             "matcha" | "fast" => Ok(Engine::Fast),
             other => Err(format!("未知语音引擎: {other}")),
         }
@@ -57,7 +49,6 @@ impl Engine {
     fn dir_name(self) -> &'static str {
         match self {
             Engine::Melo => "melo",
-            Engine::Male => "aishell3",
             Engine::Fast => "matcha",
             Engine::Clone => "zipvoice",
         }
@@ -65,7 +56,6 @@ impl Engine {
     fn id(self) -> &'static str {
         match self {
             Engine::Melo => "melo",
-            Engine::Male => "male",
             Engine::Fast => "matcha",
             Engine::Clone => "clone",
         }
@@ -137,15 +127,6 @@ fn is_installed(dir: &Path, engine: Engine) -> bool {
             "number.fst",
             "new_heteronym.fst",
         ],
-        Engine::Male => &[
-            "model.onnx",
-            "lexicon.txt",
-            "tokens.txt",
-            "phone.fst",
-            "date.fst",
-            "number.fst",
-            "new_heteronym.fst",
-        ],
         Engine::Fast => &[
             "model-steps-3.onnx",
             "hifigan_v2.onnx",
@@ -207,24 +188,6 @@ fn create_tts(dir: &Path, engine: Engine) -> Option<OfflineTts> {
                 lexicon: Some(p("lexicon.txt")),
                 tokens: Some(p("tokens.txt")),
                 dict_dir: Some(p("dict")),
-                noise_scale: 0.667,
-                noise_scale_w: 0.8,
-                length_scale: 1.0,
-                ..Default::default()
-            };
-            rule_fsts = Some(format!(
-                "{},{},{},{}",
-                p("phone.fst"),
-                p("date.fst"),
-                p("number.fst"),
-                p("new_heteronym.fst")
-            ));
-        }
-        Engine::Male => {
-            model.vits = OfflineTtsVitsModelConfig {
-                model: Some(p("model.onnx")),
-                lexicon: Some(p("lexicon.txt")),
-                tokens: Some(p("tokens.txt")),
                 noise_scale: 0.667,
                 noise_scale_w: 0.8,
                 length_scale: 1.0,
@@ -403,13 +366,6 @@ pub async fn tts_download_model(
                 extract_archive(&archive_tmp, &dir)?;
                 let _ = fs::remove_file(&archive_tmp);
             }
-            Engine::Male => {
-                let archive_tmp = dir.join("aishell3.tar.bz2.part");
-                download_github(&app2, AISHELL3_PATH, &archive_tmp, "男声模型 (32MB)", AISHELL3_MIN_BYTES)?;
-                emit_progress(&app2, "extract", "男声模型", 0, 0);
-                extract_archive(&archive_tmp, &dir)?;
-                let _ = fs::remove_file(&archive_tmp);
-            }
             Engine::Fast => {
                 let archive_tmp = dir.join("matcha.tar.bz2.part");
                 download_github(&app2, MATCHA_PATH, &archive_tmp, "语音模型 (72MB)", MATCHA_MIN_BYTES)?;
@@ -509,12 +465,6 @@ pub async fn tts_speak(
         let tts = &guard.as_ref().unwrap().1;
         let gcfg = match engine {
             Engine::Melo => GenerationConfig {
-                speed: 1.0,
-                silence_scale: 0.2,
-                ..Default::default()
-            },
-            Engine::Male => GenerationConfig {
-                sid: AISHELL3_MALE_SID,
                 speed: 1.0,
                 silence_scale: 0.2,
                 ..Default::default()

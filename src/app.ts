@@ -123,14 +123,8 @@ const TTS_ENGINES: any = {
   melo: {
     name: 'MeloTTS（推荐）', short: 'MeloTTS',
     size: '约 160MB',
-    desc: 'MeloTTS 中英文女声：音质清晰、合成较快，手机听读较流畅（推荐默认）；手机性能很好时可切换 ZipVoice 高保真克隆（音色更像真人，但较慢）',
+    desc: 'MeloTTS 中英文女声：音质清晰、合成较快，首次朗读需加载模型稍慢，之后流畅（推荐默认）；手机性能很好时可切换 ZipVoice 高保真克隆（音色更像真人，但较慢）',
     prompt: '离线朗读使用 <b>MeloTTS 中英文语音模型</b>（自然女声），全程离线、不需要联网。<br>首次使用需要下载约 <b>160MB</b> 的语音模型，下载后可随时在「设置」中删除。<br>下载前会自动测速，优先使用可用的加速镜像，失败时自动切换。',
-  },
-  male: {
-    name: '男声（推荐）', short: 'AISHELL-3',
-    size: '约 33MB',
-    desc: 'AISHELL-3 中文男声：体积最小、合成极快，适合长时间听读；清晰自然，非克隆音色',
-    prompt: '离线朗读使用 <b>AISHELL-3 中文男声音频模型</b>（公开多说话人语料库中的男声），全程离线、不需要联网。<br>首次使用需要下载约 <b>33MB</b> 的语音模型，下载后可随时在「设置」中删除。<br>下载前会自动测速，优先使用可用的加速镜像，失败时自动切换。',
   },
   matcha: {
     name: '轻快（推荐）', short: 'Matcha',
@@ -161,8 +155,8 @@ const state: any = {
   ttsAutoNext: saved.ttsAutoNext !== false,
   // 默认使用 MeloTTS（音质好、手机较流畅）；旧版未主动选择过的引擎统一迁移到 MeloTTS
   ttsEngine: saved.ttsEngineVer === 2 && TTS_ENGINES[saved.ttsEngine] ? saved.ttsEngine
-    : (saved.ttsEngine === 'matcha' || saved.ttsEngine === 'male' ? saved.ttsEngine : 'melo'),
-  appVersion: '0.3.3',
+    : (saved.ttsEngine === 'matcha' ? 'matcha' : 'melo'),
+  appVersion: '0.4.0',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
@@ -1074,7 +1068,7 @@ function renderSettings(): string {
   else engineRight = '<span class="chip" style="pointer-events:none">检测中…</span>';
   h += '<div class="set-group"><div class="set-group-title">朗读</div><div class="set-card">' +
     '<div class="set-row col"><div class="set-label"><div class="set-name">朗读引擎</div><div class="set-desc">' + esc(eng.desc) + '</div></div>' +
-      '<div class="seg full"><button class="' + (state.ttsEngine === 'melo' ? 'on' : '') + '" data-action="set-tts-engine" data-val="melo">MeloTTS</button><button class="' + (state.ttsEngine === 'clone' ? 'on' : '') + '" data-action="set-tts-engine" data-val="clone">高保真克隆</button><button class="' + (state.ttsEngine === 'male' ? 'on' : '') + '" data-action="set-tts-engine" data-val="male">男声</button><button class="' + (state.ttsEngine === 'matcha' ? 'on' : '') + '" data-action="set-tts-engine" data-val="matcha">女声</button></div></div>' +
+      '<div class="seg full"><button class="' + (state.ttsEngine === 'melo' ? 'on' : '') + '" data-action="set-tts-engine" data-val="melo">MeloTTS</button><button class="' + (state.ttsEngine === 'clone' ? 'on' : '') + '" data-action="set-tts-engine" data-val="clone">高保真克隆</button><button class="' + (state.ttsEngine === 'matcha' ? 'on' : '') + '" data-action="set-tts-engine" data-val="matcha">女声</button></div></div>' +
     '<div class="set-row"><div class="set-label"><div class="set-name">语速</div><div class="set-desc">朗读语速（播放端变速，保持音高），也可在播放条上快速切换</div></div>' +
       '<div class="seg">' + [['0.8', '慢'], ['1', '正常'], ['1.25', '快']].map((p) => {
         return '<button class="' + (Number(state.ttsRate) === Number(p[0]) ? 'on' : '') + '" data-action="set-tts-rate" data-val="' + p[0] + '">' + p[1] + '</button>';
@@ -1730,7 +1724,7 @@ document.addEventListener('click', async (e) => {
     case 'model-close': state.modelModal = null; renderOverlay(); break;
     case 'modal-backdrop': if (e.target === el) { state.modelModal = null; renderOverlay(); } break;
     case 'set-tts-engine': {
-      const v = ['melo', 'clone', 'male', 'matcha'].indexOf(el.dataset.val || '') >= 0 ? el.dataset.val! : 'melo';
+      const v = ['melo', 'clone', 'matcha'].indexOf(el.dataset.val || '') >= 0 ? el.dataset.val! : 'melo';
       if (v === state.ttsEngine) break;
       if (TTS.active) stopTts(true);
       state.ttsEngine = v; state.ttsInstalled = null; save(); render();
