@@ -38,6 +38,7 @@ const ICONS: Record<string, string> = {
   expand: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
   reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/>',
   play: '<path d="m8 5 11 7-11 7z"/>',
   pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
   volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
@@ -155,7 +156,7 @@ const state: any = {
   ttsAutoNext: saved.ttsAutoNext !== false,
   // 默认使用 Piper「超文」男声（体积小、语速正常）；旧版（v2 及以前）引擎选择统一迁移到超文
   ttsEngine: saved.ttsEngineVer === 3 && TTS_ENGINES[saved.ttsEngine] ? saved.ttsEngine : 'piper',
-  appVersion: '0.5.1',
+  appVersion: '0.5.2',
   updateChecking: false,
   updateModal: null as any,
   bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : null,
@@ -199,6 +200,10 @@ function mHeader(title: string, opts: any = {}): string {
   let h = '<div class="m-header">';
   if (opts.back) h += '<button class="m-back" data-action="go" data-hash="' + opts.back + '">' + icon('chevronLeft', 18) + (opts.backLabel || '返回') + '</button>';
   h += '<div class="m-title">' + esc(title) + '</div>';
+  // 非主页的头部都提供「回到主页」按钮
+  if (opts.home !== false && title !== '生命长进') {
+    h += '<button class="icon-btn" data-action="go" data-hash="#/library" title="回到主页" aria-label="回到主页">' + icon('home', 20) + '</button>';
+  }
   (opts.actions || []).forEach((a: any) => {
     h += '<button class="icon-btn" data-action="go" data-hash="' + a.hash + '" title="' + esc(a.label) + '">' + icon(a.icon, 20) + '</button>';
   });
@@ -341,7 +346,7 @@ function syncSystemBars(): void {
 /* ---------------- 外壳 ---------------- */
 function renderRail(active: string): string {
   let h = '<nav class="rail" aria-label="主导航">';
-  h += '<div class="rail-logo" title="生命长进">' + LOGO_SVG + '</div>';
+  h += '<button class="rail-logo" data-action="go" data-hash="#/library" title="回到主页" aria-label="回到主页">' + LOGO_SVG + '</button>';
   NAV.forEach((n) => {
     h += '<button class="rail-item' + (active === n.id ? ' active' : '') + '" data-action="go" data-hash="' + n.hash + '" title="' + n.label + '">' + icon(n.icon, 21) + '<span>' + n.label + '</span></button>';
   });
@@ -625,6 +630,7 @@ function renderReader(bi: number, ch: number): string {
   let h = '<div class="reader"><div class="reader-col">';
   h += '<div class="reader-bar">' +
     '<button class="icon-btn rb-back" data-action="go" data-hash="#/book/' + bi + '" title="返回书卷">' + icon('arrowLeft', 20) + '</button>' +
+    '<button class="icon-btn rb-home" data-action="go" data-hash="#/library" title="回到主页" aria-label="回到主页">' + icon('home', 20) + '</button>' +
     '<div class="crumb"><span class="crumb-book">' + esc(book.name) + '</span><span class="crumb-sep">/</span><span class="crumb-ch">第' + esc(meta.num) + '篇 · ' + esc(meta.title) + '</span></div>' +
     '<div class="bar-spacer"></div>' +
     '<div class="fs-ctl hide-m"><button data-action="font-dec" title="缩小字号 (−)">A−</button><span class="fs-val">' + state.fontSize + '</span><button data-action="font-inc" title="放大字号 (+)">A+</button></div>' +
@@ -898,7 +904,7 @@ function lightboxHtml(): string {
       '<button class="icon-btn" data-action="lb-close" title="关闭 (Esc)">' + icon('x') + '</button>' +
     '</div></div>' +
     '<div class="lb-stage" id="lb-stage"><img id="lb-img" src="' + chartFull(l.id) + '" alt="' + esc(c[1]) + '" draggable="false" style="transform: translate(' + l.tx + 'px, ' + l.ty + 'px) scale(' + l.scale + ')"></div>' +
-    '<div class="lb-foot"><span>' + (idx + 1) + ' / ' + CHARTS_DATA.length + '</span><span>滚轮缩放 · 拖拽平移 · 双击放大</span></div>' +
+    '<div class="lb-foot"><span>' + (idx + 1) + ' / ' + CHARTS_DATA.length + '</span><span>双指/滚轮缩放 · 单指拖动 · 双击放大</span></div>' +
     '</div>';
 }
 function sheetHtml(): string {
@@ -994,21 +1000,65 @@ function bindLbDrag(): void {
     if (l.scale > 1) { l.scale = 1; l.tx = 0; l.ty = 0; } else { l.scale = 2; l.tx = 0; l.ty = 0; }
     lbUpdate();
   });
+  // 移动端手势：单指拖动平移（放大后），双指捏合缩放；多点触控用 Pointer Events 统一处理
+  const pointers = new Map<number, { x: number; y: number }>();
+  let drag: any = null;
+  let pinch: any = null;
+  const beginDrag = (e: PointerEvent, l: any) => {
+    drag = { x: e.clientX, y: e.clientY, tx: l.tx, ty: l.ty };
+  };
   stage.addEventListener('pointerdown', (e: PointerEvent) => {
-    const l = state.lightbox; if (!l || l.scale <= 1) return;
-    lbDrag = { x: e.clientX, y: e.clientY, tx: l.tx, ty: l.ty };
+    const l = state.lightbox; if (!l) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { (stage as any).setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    stage.classList.add('dragging');
+    if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      pinch = {
+        dist, scale: l.scale, tx: l.tx, ty: l.ty,
+        mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2,
+      };
+      drag = null;
+      stage.classList.add('dragging');
+    } else if (pointers.size === 1 && l.scale > 1) {
+      beginDrag(e, l);
+      stage.classList.add('dragging');
+    }
   });
   stage.addEventListener('pointermove', (e: PointerEvent) => {
-    if (!lbDrag || !state.lightbox) return;
-    state.lightbox.tx = lbDrag.tx + (e.clientX - lbDrag.x);
-    state.lightbox.ty = lbDrag.ty + (e.clientY - lbDrag.y);
-    lbUpdate();
+    const l = state.lightbox; if (!l || !pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size >= 2 && pinch) {
+      const pts = Array.from(pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+      l.scale = +clamp(pinch.scale * (dist / pinch.dist), 1, 6).toFixed(3);
+      if (l.scale <= 1) { l.tx = 0; l.ty = 0; }
+      else { l.tx = pinch.tx + (mx - pinch.mx); l.ty = pinch.ty + (my - pinch.my); }
+      lbUpdate();
+    } else if (pointers.size === 1 && drag) {
+      l.tx = drag.tx + (e.clientX - drag.x);
+      l.ty = drag.ty + (e.clientY - drag.y);
+      lbUpdate();
+    }
   });
-  const end = () => { lbDrag = null; stage.classList.remove('dragging'); };
+  const end = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 1) {
+      // 双指松开一根后，剩下的一根继续用于拖动（仅在放大状态）
+      const l = state.lightbox;
+      const rest = Array.from(pointers.values())[0];
+      if (l && l.scale > 1 && rest) drag = { x: rest.x, y: rest.y, tx: l.tx, ty: l.ty };
+      else drag = null;
+    } else if (pointers.size === 0) {
+      drag = null; pinch = null;
+      stage.classList.remove('dragging');
+    }
+  };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
+  stage.addEventListener('pointerleave', (e: PointerEvent) => { if (e.buttons === 0) end(e); });
 }
 
 /* ==========================================================================

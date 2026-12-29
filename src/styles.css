@@ -843,9 +843,10 @@ img { max-width: 100%; display: block; }
 .lb-stage {
   flex: 1; min-height: 0;
   overflow: hidden;
-  display: grid; place-items: center;
+  display: flex; align-items: center; justify-content: center;
   cursor: grab;
   touch-action: none;
+  overscroll-behavior: contain;
   position: relative;
 }
 .lb-stage.dragging { cursor: grabbing; }
@@ -1093,7 +1094,8 @@ img { max-width: 100%; display: block; }
   /* 阅读页 */
   .reader-bar { height: calc(54px + var(--sat)); padding: var(--sat) 6px 0 6px; }
   .reader-bar .fs-ctl, .reader-bar .hide-m { display: none; }
-  .reader-bar .rb-back { display: inline-grid !important; }
+  .reader-bar .rb-back, .reader-bar .rb-home { display: inline-grid !important; }
+  .reader-bar .icon-btn { width: 36px; }
   .crumb { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
   .crumb-book { font-size: 11.5px; color: var(--text-3); }
   .crumb-sep { display: none; }
@@ -1128,7 +1130,7 @@ img { max-width: 100%; display: block; }
 }
 
 /* 仅移动端显示的元素 */
-.rb-back { display: none; }
+.rb-back, .rb-home { display: none; }
 @media (min-width: 1320px) {
   .only-toc-btn { display: none !important; }
 }
