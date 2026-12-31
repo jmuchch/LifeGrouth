@@ -95,8 +95,8 @@ npx tauri dev          # 或 npx tauri build --bundles deb 打包（产物在 sr
 {
   "version": "0.2",
   "notes": ["新增 ...", "修复 ..."],
-  "android": { "file": "LifeGrouth-0.2.1-arm64-release.apk", "size": 154704712, "sha256": "<hex>" },
-  "linux":   { "file": "LifeGrouth_0.2.1_amd64.deb", "size": 43884804, "sha256": "<hex>" }
+  "android": { "file": "LifeGrouth-0.2.2-arm64-release.apk", "size": 154704712, "sha256": "<hex>" },
+  "linux":   { "file": "LifeGrouth_0.2.2_amd64.deb", "size": 43884804, "sha256": "<hex>" }
 }
 ```
 
@@ -124,12 +124,12 @@ CARGO_BUILD_JOBS=3 SHERPA_ONNX_ARCHIVE_DIR=/tmp/sherpa_archives \
 # 产物（通用未签名包）：src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 $ANDROID_HOME/build-tools/36.0.0/apksigner sign \
   --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey \
-  --out release/LifeGrouth-0.2.1-arm64-release.apk \
+  --out release/LifeGrouth-0.2.2-arm64-release.apk \
   src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
-adb install -r release/LifeGrouth-0.2.1-arm64-release.apk
+adb install -r release/LifeGrouth-0.2.2-arm64-release.apk
 ```
 
-- Android 版把内容库直接编进原生库，首次启动写入应用数据目录。
+- Android 版内容库作为 APK 资源打包（`assets/resources/lifestudy.db`，APK 内自动压缩），首次启动通过 JNI AssetManager 读取并释放到应用数据目录，不再编进原生库。
 - `MainActivity.kt` 负责边到边适配：Android 15+ 强制内容延伸到状态栏 / 系统导航栏下方，WebView 的 `env(safe-area-inset-*)` 为 0；这里把系统栏、刘海、输入法高度换算成 CSS px 传给前端（`--sat / --sab / --sal / --sar`），并随主题切换状态栏 / 导航栏图标明暗。**重新运行 `tauri android init` 会覆盖此文件，需从 git 恢复。**
 - 发布 APK 目前用本机 `~/.android/debug.keystore` 签名（方便覆盖安装调试版）；正式分发建议配置自己的 release keystore 并妥善备份。
 - 构建机内存不足时限制并行度（如 `CARGO_BUILD_JOBS=3`），否则 release 的 thin-LTO 并行编译可能触发 OOM。
@@ -148,9 +148,9 @@ adb install -r release/LifeGrouth-0.2.1-arm64-release.apk
 
 ## 成品
 
-- Linux 安装包：`release/LifeGrouth_0.2.1_amd64.deb`（约 42MB，内含内容库与参考音色）
-- Windows 安装包：`LifeGrouth_0.2.1_x64-setup.exe`（NSIS，用户级安装无需管理员；由 GitHub Actions 工作流 `Build Windows (NSIS)` 手动触发构建）
-- Android 安装包：`release/LifeGrouth-0.2.1-arm64-release.apk`（约 155MB，arm64-v8a，Android 7.0+）
+- Linux 安装包：`release/LifeGrouth_0.2.2_amd64.deb`（约 42MB，内含内容库与参考音色）
+- Windows 安装包：`LifeGrouth_0.2.2_x64-setup.exe`（NSIS，用户级安装无需管理员；由 GitHub Actions 工作流 `Build Windows (NSIS)` 手动触发构建）
+- Android 安装包：`release/LifeGrouth-0.2.2-arm64-release.apk`（约 60MB，arm64-v8a，Android 7.0+）
 - 更新清单：`update.json`（随 Release 附件上传）
 
 `release/` 目录不提交进 git，发布时作为 **GitHub Release** 的附件上传。

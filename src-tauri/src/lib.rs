@@ -11,9 +11,69 @@ pub struct DbState {
     pub db: Mutex<rusqlite::Connection>,
 }
 
-/// Android 上 APK 资源不是普通文件路径，内容库直接编进原生库，首次启动写入应用数据目录
+/// Android 上内容库作为 APK 资源（assets/resources/lifestudy.db）打包，APK 会对其压缩；
+/// 首次启动通过 AssetManager 读取并释放到应用数据目录，避免再编进原生库造成重复打包
 #[cfg(target_os = "android")]
-const EMBEDDED_DB: &[u8] = include_bytes!("../resources/lifestudy.db");
+const DB_ASSET_PATH: &str = "resources/lifestudy.db";
+
+#[cfg(target_os = "android")]
+fn extract_db_from_asset(dst: &std::path::Path) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::sys::jobject;
+    use jni::JavaVM;
+    use std::io::Write;
+
+    let ctx = ndk_context::android_context();
+    let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }
+        .map_err(|e| format!("获取 Android JVM 失败: {e}"))?;
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|e| format!("附加 Android JVM 线程失败: {e}"))?;
+    let activity = unsafe { JObject::from_raw(ctx.context() as jobject) };
+    let assets = env
+        .call_method(&activity, "getAssets", "()Landroid/content/res/AssetManager;", &[])
+        .and_then(|v| v.l())
+        .map_err(|e| format!("获取 AssetManager 失败: {e}"))?;
+    let name = env
+        .new_string(DB_ASSET_PATH)
+        .map_err(|e| format!("创建资源路径失败: {e}"))?;
+    let input = env
+        .call_method(
+            &assets,
+            "open",
+            "(Ljava/lang/String;)Ljava/io/InputStream;",
+            &[JValue::Object(&name)],
+        )
+        .and_then(|v| v.l())
+        .map_err(|e| format!("打开 APK 内内容数据库失败: {e}"))?;
+
+    let tmp = dst.with_file_name("lifestudy.db.tmp");
+    let mut file = std::fs::File::create(&tmp).map_err(|e| format!("创建数据库文件失败: {e}"))?;
+    let chunk_size = 1usize << 20;
+    let buf = env
+        .new_byte_array(chunk_size as i32)
+        .map_err(|e| format!("分配读取缓冲失败: {e}"))?;
+    let mut chunk = vec![0i8; chunk_size];
+    loop {
+        let n = env
+            .call_method(&input, "read", "([B)I", &[JValue::Object(&buf)])
+            .and_then(|v| v.i())
+            .map_err(|e| format!("读取 APK 内内容数据库失败: {e}"))?;
+        if n <= 0 {
+            break;
+        }
+        let n = n as usize;
+        env.get_byte_array_region(&buf, 0, &mut chunk[..n])
+            .map_err(|e| format!("读取 APK 内内容数据库失败: {e}"))?;
+        let bytes = unsafe { std::slice::from_raw_parts(chunk.as_ptr() as *const u8, n) };
+        file.write_all(bytes).map_err(|e| format!("写入数据库失败: {e}"))?;
+    }
+    file.flush().map_err(|e| format!("写入数据库失败: {e}"))?;
+    drop(file);
+    let _ = env.call_method(&input, "close", "()V", &[]);
+    std::fs::rename(&tmp, dst).map_err(|e| format!("替换数据库文件失败: {e}"))?;
+    Ok(())
+}
 
 fn resolve_db(app: &AppHandle) -> Result<PathBuf, String> {
     if let Ok(p) = std::env::var("LIFEGROUTH_DB") {
@@ -29,12 +89,13 @@ fn resolve_db(app: &AppHandle) -> Result<PathBuf, String> {
     let dst = data_dir.join("lifestudy.db");
     #[cfg(target_os = "android")]
     {
+        let expected_len: u64 = env!("LIFEGROUTH_DB_LEN").parse().unwrap_or(0);
         let need_write = match std::fs::metadata(&dst) {
-            Ok(m) => m.len() != EMBEDDED_DB.len() as u64,
+            Ok(m) => m.len() != expected_len,
             Err(_) => true,
         };
         if need_write {
-            std::fs::write(&dst, EMBEDDED_DB).map_err(|e| format!("释放内容数据库失败: {e}"))?;
+            extract_db_from_asset(&dst)?;
         }
         return Ok(dst);
     }

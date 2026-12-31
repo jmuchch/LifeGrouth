@@ -1,6 +1,6 @@
 [package]
 name = "lifegrouth"
-version = "0.2.1"
+version = "0.2.2"
 description = "LifeGrouth（生命长进）· 离线阅读与朗读应用"
 authors = ["LifeGrouth"]
 edition = "2021"
@@ -27,3 +27,9 @@ tar = "0.4"
 [profile.release]
 strip = true
 lto = "thin"
+opt-level = "z"
+panic = "abort"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"

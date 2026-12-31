@@ -425,7 +425,8 @@ fn sanitize_for_tts(text: &str) -> String {
     text.chars()
         .filter(|c| !matches!(c,
             '‘' | '’' | '“' | '”' | '「' | '」' | '『' | '』' | '《' | '》' | '〈' | '〉' |
-            '【' | '】' | '（' | '）' | '(' | ')' | '［' | '］' | '　' | '\u{feff}'))
+            '【' | '】' | '（' | '）' | '(' | ')' | '［' | '］' | '　' | '\u{feff}' |
+            '"' | '\'' | '[' | ']'))
         .collect::<String>()
         .trim()
         .to_string()

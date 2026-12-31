@@ -180,7 +180,7 @@ fn make_snippet(text: &str, q: &str) -> String {
     out
 }
 
-fn search_lang(conn: &Connection, lang: &str, q: &str, limit: i64) -> Result<SearchResult, String> {
+fn search_lang(conn: &Connection, lang: &str, q: &str) -> Result<SearchResult, String> {
     let total: i64 = conn
         .query_row(
             "select count(*) from content where language=?1 and instr(content, ?2) > 0",
@@ -197,12 +197,11 @@ fn search_lang(conn: &Connection, lang: &str, q: &str, limit: i64) -> Result<Sea
                  from content c
                  join book_name b on b.language=c.language and b.book_index=c.book_index
                  where c.language=?1 and instr(c.content, ?2) > 0
-                 order by c.book_index, c.chapter, c.section, c._id
-                 limit ?3",
+                 order by c.book_index, c.chapter, c.section, c._id",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(params![lang, q, limit], |row| {
+            .query_map(params![lang, q], |row| {
                 let content: String = row.get(4)?;
                 let title: Option<String> = row.get(5)?;
                 Ok(SearchHit {
@@ -228,13 +227,13 @@ pub fn search(conn: &Connection, lang: &str, q: &str, sync: bool) -> Result<Sear
     if q.is_empty() {
         return Ok(SearchResult { total: 0, results: Vec::new() });
     }
-    let primary = search_lang(conn, lang, q, 60)?;
+    let primary = search_lang(conn, lang, q)?;
     if primary.total > 0 || !sync {
         return Ok(primary);
     }
     // 简繁互通：当前文字没有命中时，用另一种文字再找一次
     let other = if lang == "gb" { "big5" } else { "gb" };
-    search_lang(conn, other, q, 60)
+    search_lang(conn, other, q)
 }
 
 #[cfg(test)]

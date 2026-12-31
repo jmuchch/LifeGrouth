@@ -57,6 +57,15 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    packaging {
+        jniLibs {
+            // Rust 侧只链接 libsherpa-onnx-c-api.so，JNI / C++ 封装库未被任何库依赖，避免打进 APK
+            excludes += setOf(
+                "**/libsherpa-onnx-jni.so",
+                "**/libsherpa-onnx-cxx-api.so",
+            )
+        }
+    }
 }
 
 kotlin {

@@ -170,6 +170,7 @@ const state: any = {
   sheet: false,
   modelModal: null as any,
   ttsInstalled: null as boolean | null,
+  ttsDownloading: false,
   currentSec: null as any,
   readPct: 0,
   focusSearch: false,
@@ -507,21 +508,41 @@ function targetOfSec(s: number): number {
   for (let i = 0; i < rs.length; i++) if (rs[i] >= s) return rs[i];
   return rs[rs.length - 1];
 }
+function hasReadable(s: string): boolean {
+  return /[\p{L}\p{N}]/u.test(s);
+}
 function splitSentences(text: string): string[] {
   const out: string[] = [];
   let cur = '';
-  const enders = '。！？；!?;';
-  const closers = '”’」』）)】》…';
-  for (let i = 0; i < text.length; i++) {
+  const enders = '。！？；!?;.';
+  const closers = '”’」』）)】》…"\'’”';
+  const spaceClosers = '”’」』）)】》…';
+  let i = 0;
+  while (i < text.length) {
     const ch = text[i];
     cur += ch;
     if (enders.indexOf(ch) >= 0) {
-      while (i + 1 < text.length && closers.indexOf(text[i + 1]) >= 0) { i++; cur += text[i]; }
-      if (cur.trim()) out.push(cur);
+      if (ch === '.' && /\d/.test(text[i - 1] || '') && /\d/.test(text[i + 1] || '')) { i++; continue; }
+      let j = i + 1;
+      while (j < text.length && (closers.indexOf(text[j]) >= 0 || text[j] === ' ' || text[j] === '\u00a0')) {
+        if (text[j] === ' ' || text[j] === '\u00a0') {
+          let k = j + 1;
+          while (k < text.length && (text[k] === ' ' || text[k] === '\u00a0')) k++;
+          if (k < text.length && spaceClosers.indexOf(text[k]) >= 0) { j++; continue; }
+          break;
+        }
+        cur += text[j];
+        j++;
+      }
+      const chunk = cur.trim();
+      if (chunk && hasReadable(chunk)) out.push(chunk);
       cur = '';
+      i = j;
+      continue;
     }
+    i++;
   }
-  if (cur.trim()) out.push(cur);
+  if (cur.trim() && hasReadable(cur)) out.push(cur.trim());
   return out.length ? out : [text];
 }
 function sentSpans(text: string): string {
@@ -913,7 +934,7 @@ function lightboxHtml(): string {
   const l = state.lightbox;
   const idx = CHARTS_DATA.findIndex((c) => c[0] === l.id);
   const c = CHARTS_DATA[idx] || ['', '图表', ''];
-  return '<div class="lightbox" role="dialog" aria-modal="true" aria-label="' + esc(c[1]) + '">' +
+  return '<div class="lightbox' + (l.showOps ? ' show-ops' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(c[1]) + '">' +
     '<div class="lb-top"><div class="lb-title">' + esc(c[1]) + '</div><div class="lb-sub">' + esc(c[2]) + '</div>' +
     '<div class="lb-actions">' +
       '<button class="icon-btn" data-action="lb-prev" title="上一张 (←)">' + icon('chevronLeft') + '</button>' +
@@ -1007,7 +1028,7 @@ function lbStep(dir: number): void {
   const l = state.lightbox; if (!l) return;
   const idx = CHARTS_DATA.findIndex((c) => c[0] === l.id);
   const n = (idx + dir + CHARTS_DATA.length) % CHARTS_DATA.length;
-  state.lightbox = { id: CHARTS_DATA[n][0], scale: 1, tx: 0, ty: 0 };
+  state.lightbox = { id: CHARTS_DATA[n][0], scale: 1, tx: 0, ty: 0, showOps: true };
   renderOverlay();
 }
 function bindLbDrag(): void {
@@ -1021,15 +1042,17 @@ function bindLbDrag(): void {
     if (l.scale > 1) { l.scale = 1; l.tx = 0; l.ty = 0; } else { l.scale = 2; l.tx = 0; l.ty = 0; }
     lbUpdate();
   });
-  // 移动端手势：单指拖动平移（放大后），双指捏合缩放；多点触控用 Pointer Events 统一处理
+  // 移动端手势：单指拖动平移（放大后），双指捏合缩放；单指轻点切换操作按钮显隐
   const pointers = new Map<number, { x: number; y: number }>();
   let drag: any = null;
   let pinch: any = null;
+  let tapStart: { x: number; y: number; t: number; moved: boolean } | null = null;
   const beginDrag = (e: PointerEvent, l: any) => {
     drag = { x: e.clientX, y: e.clientY, tx: l.tx, ty: l.ty };
   };
   stage.addEventListener('pointerdown', (e: PointerEvent) => {
     const l = state.lightbox; if (!l) return;
+    if (pointers.size === 0) tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false };
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { (stage as any).setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     if (pointers.size === 2) {
@@ -1048,6 +1071,7 @@ function bindLbDrag(): void {
   });
   stage.addEventListener('pointermove', (e: PointerEvent) => {
     const l = state.lightbox; if (!l || !pointers.has(e.pointerId)) return;
+    if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 14) tapStart.moved = true;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size >= 2 && pinch) {
       const pts = Array.from(pointers.values());
@@ -1064,6 +1088,7 @@ function bindLbDrag(): void {
     }
   });
   const end = (e: PointerEvent) => {
+    const wasSingle = pointers.size === 1;
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (pointers.size === 1) {
@@ -1072,14 +1097,50 @@ function bindLbDrag(): void {
       const rest = Array.from(pointers.values())[0];
       if (l && l.scale > 1 && rest) drag = { x: rest.x, y: rest.y, tx: l.tx, ty: l.ty };
       else drag = null;
+      tapStart = null;
     } else if (pointers.size === 0) {
-      drag = null; pinch = null;
+      const ts = tapStart;
+      drag = null; pinch = null; tapStart = null;
       stage.classList.remove('dragging');
+      if (ts && wasSingle && !ts.moved && Date.now() - ts.t < 500 && Date.now() - (bindLbDrag as any)._lastTap > 300) {
+        const l = state.lightbox;
+        if (l) {
+          l.showOps = !l.showOps;
+          (bindLbDrag as any)._lastTap = Date.now();
+          renderOverlay();
+          return;
+        }
+      }
     }
   };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
   stage.addEventListener('pointerleave', (e: PointerEvent) => { if (e.buttons === 0) end(e); });
+  // 触屏兜底（与指针事件互斥，防止 Android WebView 不派发 pointer 轻点）
+  let tStart: { x: number; y: number; t: number; moved: boolean } | null = null;
+  stage.addEventListener('touchstart', (e: TouchEvent) => {
+    if (e.touches.length === 1) {
+      const p = e.touches[0];
+      tStart = { x: p.clientX, y: p.clientY, t: Date.now(), moved: false };
+    } else tStart = null;
+  }, { passive: true });
+  stage.addEventListener('touchmove', (e: TouchEvent) => {
+    if (!tStart || !e.touches[0]) return;
+    const p = e.touches[0];
+    if (Math.hypot(p.clientX - tStart.x, p.clientY - tStart.y) > 14) tStart.moved = true;
+  }, { passive: true });
+  stage.addEventListener('touchend', (e: TouchEvent) => {
+    const ts = tStart; tStart = null;
+    if (!ts || e.touches.length > 0) return;
+    if (ts.moved || Date.now() - ts.t > 500) return;
+    if (Date.now() - (bindLbDrag as any)._lastTap < 300) return;
+    const l = state.lightbox;
+    if (l) {
+      l.showOps = !l.showOps;
+      (bindLbDrag as any)._lastTap = Date.now();
+      renderOverlay();
+    }
+  }, { passive: true });
 }
 
 /* ==========================================================================
@@ -1312,8 +1373,13 @@ function nativePlay(i: number, offset: number): void {
     updateTtsBar();
   }).catch((err: any) => {
     if (tk !== TTS.token) return;
+    const msg = err && err.message ? String(err.message) : String(err);
+    if (msg.indexOf('空文本') >= 0 && i + 1 < TTS.sentences.length) {
+      nativePlay(i + 1, 0);
+      return;
+    }
     TTS.buffering = false; TTS.playing = false; updateTtsBar();
-    toast('语音合成失败：' + (err && err.message ? err.message : err));
+    toast('语音合成失败：' + msg);
   });
 }
 function nativeStart(startIdx: number | null): void {
@@ -1322,13 +1388,24 @@ function nativeStart(startIdx: number | null): void {
   if (state.ttsInstalled === null) {
     api.ttsStatus(state.ttsEngine).then((st) => {
       state.ttsInstalled = st.installed;
+      state.ttsDownloading = !!st.downloading;
       if (st.installed) nativeStart(startIdx);
-      else openModelModal(startIdx);
+      else if (st.downloading) {
+        try { if (!modelUnlisten) modelUnlisten = api.onTtsDownload(onDownloadEvent).catch(() => null); } catch (err) { /* ignore */ }
+        toast('语音模型正在下载，请稍后');
+      } else openModelModal(startIdx);
     }).catch(() => openModelModal(startIdx));
     return;
   }
-  if (state.ttsInstalled === false) { openModelModal(startIdx); return; }
-  const sents = $$<HTMLElement>('.s', sc);
+  if (state.ttsInstalled === false) {
+    if (state.ttsDownloading) { toast('语音模型正在下载，请稍后'); return; }
+    openModelModal(startIdx);
+    return;
+  }
+  const sents = $$<HTMLElement>('.s', sc).filter((el) => {
+    const plain = (el.textContent || '').replace(/["'“”‘’「」『』（）()\[\]{}]/g, '').trim();
+    return hasReadable(plain);
+  });
   if (!sents.length) { toast('本篇暂无可朗读的正文'); return; }
   nativeCtx();
   TTS.sentences = sents; TTS.active = true; TTS.playing = true; TTS.mode = 'native';
@@ -1379,7 +1456,7 @@ function nativeFinish(): void {
 function demoStart(startIdx: number | null): void {
   const sc = $('#reader-scroll');
   if (!sc) return;
-  const sents = $$<HTMLElement>('.s', sc);
+  const sents = $$<HTMLElement>('.s', sc).filter((el) => hasReadable((el.textContent || '').replace(/["'“”‘’「」『』（）()\[\]{}]/g, '').trim()));
   if (!sents.length) { toast('本篇暂无可朗读的正文'); return; }
   TTS.sentences = sents; TTS.active = true; TTS.playing = true; TTS.mode = 'demo';
   const voice = detectZhVoice();
@@ -1531,6 +1608,7 @@ function openModelModal(pendingStart: number | null): void {
 function onDownloadEvent(p: api.DownloadProgress): void {
   if (p.stage === 'done') {
     state.ttsInstalled = true;
+    state.ttsDownloading = false;
     state.modelModal = null;
     renderOverlay();
     toast('语音模型已就绪');
@@ -1539,6 +1617,7 @@ function onDownloadEvent(p: api.DownloadProgress): void {
     if (state.route.name === 'settings') render();
     return;
   }
+  state.ttsDownloading = true;
   if (!state.modelModal || state.modelModal.stage === 'prompt' || state.modelModal.stage === 'error') return;
   const bar = $('#dl-progress') as HTMLElement | null;
   const txt = $('#dl-text');
@@ -1569,6 +1648,8 @@ async function startModelDownload(): Promise<void> {
   if (state.modelModal && (state.modelModal.stage === 'downloading' || state.modelModal.stage === 'extracting')) {
     state.modelModal = null; renderOverlay(); return; // 后台下载
   }
+  if (state.ttsDownloading) { toast('语音模型正在下载，请稍后'); return; }
+  state.ttsDownloading = true;
   state.modelModal = { stage: 'downloading', file: '准备下载…', received: 0, total: 0, error: '' };
   renderOverlay();
   try {
@@ -1577,11 +1658,13 @@ async function startModelDownload(): Promise<void> {
   try {
     const eng = state.ttsEngine;
     await api.ttsDownloadModel(eng);
+    state.ttsDownloading = false;
     if (state.ttsEngine === eng) state.ttsInstalled = true;
     if (state.modelModal) { state.modelModal = null; renderOverlay(); toast('语音模型已就绪'); }
     if (state.route.name === 'settings') render();
   } catch (e: any) {
     const msg = e && typeof e === 'object' && 'message' in e ? e.message : String(e);
+    state.ttsDownloading = false;
     try { state.ttsInstalled = (await api.ttsStatus(state.ttsEngine)).installed; } catch (err) { /* ignore */ }
     state.modelModal = { stage: 'error', file: '', received: 0, total: 0, error: msg };
     renderOverlay();
@@ -1750,7 +1833,7 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'open-map':
-      state.lightbox = { id: el.dataset.id, scale: 1, tx: 0, ty: 0 };
+      state.lightbox = { id: el.dataset.id, scale: 1, tx: 0, ty: 0, showOps: false };
       renderOverlay();
       break;
     case 'lb-close': state.lightbox = null; renderOverlay(); break;
@@ -1782,6 +1865,7 @@ document.addEventListener('click', async (e) => {
         try {
           const st = await api.ttsStatus(state.ttsEngine);
           state.ttsInstalled = st.installed;
+          state.ttsDownloading = !!st.downloading;
           if (st.downloading) {
             state.modelModal = { stage: 'downloading', file: '正在后台下载…', received: 0, total: 0, error: '' };
             try { if (!modelUnlisten) modelUnlisten = await api.onTtsDownload(onDownloadEvent); } catch (err) { /* ignore */ }
